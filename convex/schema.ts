@@ -109,6 +109,19 @@ export default defineSchema({
     archiveLabel: v.optional(v.union(v.literal('good'), v.literal('bad'))),
     /** Optional notes captured when archiving (not shown in list v1). */
     archiveNotes: v.optional(v.string()),
+    /** User hiring-pipeline status; `want_to_apply` doubles as bookmark/intent. */
+    applicationStatus: v.optional(
+      v.union(
+        v.literal('want_to_apply'),
+        v.literal('applied'),
+        v.literal('interview'),
+        v.literal('offer'),
+        v.literal('rejected'),
+        v.literal('wont_apply')
+      )
+    ),
+    /** Set whenever `applicationStatus` is assigned or cleared. */
+    applicationStatusUpdatedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -121,7 +134,9 @@ export default defineSchema({
     .index('by_posted_at', ['postedAt'])
     .index('by_archived_at', ['archivedAt'])
     .index('by_archive_label_archived_at', ['archiveLabel', 'archivedAt'])
-    .index('by_company_archived_at', ['company', 'archivedAt']),
+    .index('by_company_archived_at', ['company', 'archivedAt'])
+    .index('by_application_status', ['applicationStatus'])
+    .index('by_application_status_updated_at', ['applicationStatusUpdatedAt']),
 
   /**
    * Links scrape runs to postings discovered or updated during that run.

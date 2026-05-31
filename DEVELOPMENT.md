@@ -54,7 +54,7 @@ Schema: [`convex/schema.ts`](convex/schema.ts). Key tables:
 | `worker_schedules` | Recurring runs (daily or interval hours); UI label derived from source + criteria + cadence |
 | `scrape_runs` | Run lifecycle, `sourceCriteria`, optional `scheduleId`, ranking batch fields |
 | `scrape_run_postings` | Join run ↔ posting (source of truth for `/postings/:runId`) |
-| `job_postings` | Deduped by `source` + `externalId`; denormalized `latestScoreOverall` / `latestRankedAt`; optional archive fields |
+| `job_postings` | Deduped by `source` + `externalId`; denormalized `latestScoreOverall` / `latestRankedAt`; optional archive and application-status fields |
 | `job_rankings` | Per-posting scores (`scoreOverall`, rubric fields; no `rank` column) |
 | `posting_questions` | Ask-panel Q&A history |
 | `posting_cover_letter_outlines` | Cover letter versions; optional `revisedFromId` |
@@ -108,6 +108,11 @@ Regenerated from module exports (see [`convex/_generated/api.d.ts`](convex/_gene
 
 - `api.postingArchive.archive`, `unarchive`, `updateArchiveLabel`, `countByCompanyActive`, `countActiveForCompanies`
 
+### Application status
+
+- `api.postingApplication.setStatus` — set or clear `applicationStatus` on a posting (`null` clears). Worker `upsertBatch` does not modify status fields.
+- Labels and enum: [`packages/shared/src/postingApplication.ts`](packages/shared/src/postingApplication.ts) — `want_to_apply`, `applied`, `interview`, `offer`, `rejected`, `wont_apply` (`want_to_apply` doubles as bookmark/intent).
+
 ### Ranking
 
 - `api.ranking.listForPosting`, `getLatestReasoning`, `recompute`, `upsertResults`
@@ -137,7 +142,7 @@ Each row includes posting metadata, truncated `descriptionSnippet`, and latest r
 | Full scores / Summary | `ranking.getLatestReasoning` |
 | View modal | `postings.getDetail` |
 
-Filters: `archiveVisibility` (`active` \| `archived` \| `good` \| `bad`), `source`, `company`, `rankStatus`, `minScore`, text `query`, `sort`, optional `scrapeRunId`.
+Filters: `archiveVisibility` (`active` \| `archived` \| `good` \| `bad`), `applicationStatusFilter` (`any` \| `unset` \| status literal), `source`, `company`, `rankStatus`, `minScore`, text `query`, `sort`, optional `scrapeRunId`.
 
 ## Settings system
 

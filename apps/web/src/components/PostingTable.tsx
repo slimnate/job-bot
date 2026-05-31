@@ -10,6 +10,12 @@ import { PostingAskPanel } from './PostingAskPanel.js';
 import { PostingCoverLetterPanel } from './PostingCoverLetterPanel.js';
 import { ArchiveLabelSplitButton } from './ArchiveLabelSplitButton.js';
 import {
+  APPLICATION_STATUS_LABELS,
+  APPLICATION_STATUS_VALUES,
+  formatApplicationStatusLabel,
+  type ApplicationStatus,
+} from '@job-bot/shared';
+import {
   DimensionScoresCompactTable,
   type DimensionScoresRecord,
 } from '../lib/dimensionScoresTable.js';
@@ -478,7 +484,19 @@ type PostingTableProps = {
   coverLetterCounts?: Record<string, number>;
   /** Worker base URL (no `/trigger`) for Cursor Ask path. */
   workerTriggerBaseUrl?: string | null;
+  applicationBusyPostingId?: string | null;
+  onSetApplicationStatus?: (
+    posting: PostingTableRow,
+    status: ApplicationStatus | null
+  ) => Promise<void>;
 };
+
+function applicationStatusBadgeClass(status: ApplicationStatus | undefined): string {
+  if (!status) {
+    return 'posting-application-badge';
+  }
+  return `posting-application-badge posting-application-badge--${status}`;
+}
 
 function archiveLabelBadgeClass(label: 'good' | 'bad' | undefined): string {
   if (label === 'good') {
@@ -508,6 +526,8 @@ export function PostingTable({
   questionCounts,
   coverLetterCounts,
   workerTriggerBaseUrl = null,
+  applicationBusyPostingId,
+  onSetApplicationStatus,
 }: PostingTableProps) {
   const showActions = Boolean(
     onDeletePosting ||
@@ -516,7 +536,9 @@ export function PostingTable({
       onUnarchivePosting ||
       onChangeArchiveLabel
   );
+  const showStatusControl = Boolean(onSetApplicationStatus);
   const showSelection = Boolean(onTogglePostingSelection);
+  const showControlsBar = showSelection || showStatusControl || showActions;
   const showAsk = Boolean(onDeletePosting || onOpenScoreDialog);
   const showCoverLetter = Boolean(onDeletePosting || onOpenScoreDialog);
   const [selectedPostingId, setSelectedPostingId] = useState<Id<'job_postings'> | null>(null);
@@ -599,8 +621,33 @@ export function PostingTable({
     await onChangeArchiveLabel(posting, label);
   };
 
+  const onApplicationStatusChange = async (
+    posting: PostingTableRow,
+    value: string
+  ) => {
+    if (!onSetApplicationStatus) {
+      return;
+    }
+    const nextStatus: ApplicationStatus | null =
+      value === '' ? null : (value as ApplicationStatus);
+    if (nextStatus === posting.applicationStatus) {
+      return;
+    }
+    await onSetApplicationStatus(posting, nextStatus);
+  };
+
+  const onBookmarkToggle = async (posting: PostingTableRow) => {
+    if (!onSetApplicationStatus) {
+      return;
+    }
+    const bookmarked = posting.applicationStatus === 'want_to_apply';
+    await onSetApplicationStatus(posting, bookmarked ? null : 'want_to_apply');
+  };
+
   const rowBusy = (postingId: string) =>
-    deletingPostingId === postingId || archiveBusyPostingId === postingId;
+    deletingPostingId === postingId ||
+    archiveBusyPostingId === postingId ||
+    applicationBusyPostingId === postingId;
 
   const hasRows = Boolean(postings?.length);
 
@@ -638,18 +685,62 @@ export function PostingTable({
               return (
                 <li key={posting._id}>
                   <article className='posting-item' aria-label={`Posting: ${posting.title}`}>
-                    {showSelection || showActions ? (
+                    {showControlsBar ? (
                       <div className='posting-item__controls'>
-                        {showSelection ? (
-                          <span className='posting-item__controls-selection'>
-                            <input
-                              type='checkbox'
-                              aria-label={`Select ${posting.title}`}
-                              checked={Boolean(selectedPostingIds?.has(posting._id))}
-                              onChange={(event) =>
-                                onTogglePostingSelection?.(posting._id, event.target.checked)
-                              }
-                            />
+                        {showSelection || showStatusControl ? (
+                          <span className='posting-item__controls-leading'>
+                            {showSelection ? (
+                              <span className='posting-item__controls-selection'>
+                                <input
+                                  type='checkbox'
+                                  aria-label={`Select ${posting.title}`}
+                                  checked={Boolean(selectedPostingIds?.has(posting._id))}
+                                  onChange={(event) =>
+                                    onTogglePostingSelection?.(posting._id, event.target.checked)
+                                  }
+                                />
+                              </span>
+                            ) : null}
+                            {showStatusControl ? (
+                              <select
+                                className='posting-application-status-select'
+                                aria-label={`Application status for ${posting.title}`}
+                                value={posting.applicationStatus ?? ''}
+                                disabled={rowBusy(posting._id)}
+                                onChange={(event) =>
+                                  void onApplicationStatusChange(posting, event.target.value)
+                                }
+                              >
+                                <option value=''>No status</option>
+                                {APPLICATION_STATUS_VALUES.map((status) => (
+                                  <option key={status} value={status}>
+                                    {APPLICATION_STATUS_LABELS[status]}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : null}
+                            {showStatusControl ? (
+                              <button
+                                type='button'
+                                className={`posting-bookmark-btn${
+                                  posting.applicationStatus === 'want_to_apply'
+                                    ? ' posting-bookmark-btn--active'
+                                    : ''
+                                }`}
+                                aria-label={
+                                  posting.applicationStatus === 'want_to_apply'
+                                    ? `Remove bookmark for ${posting.title}`
+                                    : `Bookmark ${posting.title} (want to apply)`
+                                }
+                                aria-pressed={posting.applicationStatus === 'want_to_apply'}
+                                disabled={rowBusy(posting._id)}
+                                onClick={() => void onBookmarkToggle(posting)}
+                              >
+                                <span className='posting-bookmark-btn__icon' aria-hidden='true'>
+                                  {posting.applicationStatus === 'want_to_apply' ? '★' : '☆'}
+                                </span>
+                              </button>
+                            ) : null}
                           </span>
                         ) : null}
                         {showActions ? (
@@ -714,6 +805,13 @@ export function PostingTable({
                           className={`posting-item__meta-field ${archiveLabelBadgeClass(posting.archiveLabel)}`}
                         >
                           {posting.archiveLabel === 'good' ? 'Good fit' : 'Bad fit'}
+                        </span>
+                      ) : null}
+                      {posting.applicationStatus ? (
+                        <span
+                          className={`posting-item__meta-field ${applicationStatusBadgeClass(posting.applicationStatus)}`}
+                        >
+                          {formatApplicationStatusLabel(posting.applicationStatus)}
                         </span>
                       ) : null}
                       <span className={`posting-item__meta-field posting-item__meta-score ${scoreColorClass}`}>

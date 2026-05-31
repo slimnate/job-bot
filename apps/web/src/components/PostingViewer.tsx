@@ -9,10 +9,16 @@ import { useWorkerTriggerUrl } from '../hooks/useWorkerTriggerUrl.js';
 import { formatRankRunLogLine, subscribeRankRunLogs } from '../rankRunLog.js';
 import { PostingTable, type PostingTableRow } from './PostingTable';
 import { ArchiveLabelSplitButton } from './ArchiveLabelSplitButton';
+import {
+  APPLICATION_STATUS_LABELS,
+  APPLICATION_STATUS_VALUES,
+  type ApplicationStatus,
+} from '@job-bot/shared';
 
 type PostingSort = 'discoveredAtDesc' | 'rankedAtDesc' | 'postedAtDesc' | 'scoreDesc' | 'archivedAtDesc';
 type PostingRankStatus = 'all' | 'ranked' | 'unranked';
 type PostingArchiveVisibility = 'active' | 'archived' | 'good' | 'bad';
+type PostingApplicationStatusFilter = 'any' | 'unset' | ApplicationStatus;
 
 type LlmCatalogProvider = {
   key: string;
@@ -71,6 +77,7 @@ export function PostingViewer({
   const archivePosting = useMutation(api.postingArchive.archive);
   const unarchivePosting = useMutation(api.postingArchive.unarchive);
   const updateArchiveLabel = useMutation(api.postingArchive.updateArchiveLabel);
+  const setApplicationStatus = useMutation(api.postingApplication.setStatus);
   const scoreOnePosting = useAction(api.rankingScorePosting.scoreOnePosting);
   const scorePostingsBatch = useAction(api.rankingScorePosting.scorePostingsBatch);
   const [postingQuery, setPostingQuery] = useState(() => searchParams.get('q') ?? '');
@@ -90,6 +97,9 @@ export function PostingViewer({
   const [postingMessage, setPostingMessage] = useState('');
   const [deletingPostingId, setDeletingPostingId] = useState<string | null>(null);
   const [archiveBusyPostingId, setArchiveBusyPostingId] = useState<string | null>(null);
+  const [applicationBusyPostingId, setApplicationBusyPostingId] = useState<string | null>(null);
+  const [postingApplicationStatusFilter, setPostingApplicationStatusFilter] =
+    useState<PostingApplicationStatusFilter>('any');
   const [isClearing, setIsClearing] = useState(false);
   const [selectedPostingIds, setSelectedPostingIds] = useState<Set<string>>(new Set());
   const [scoreTargets, setScoreTargets] = useState<PostingTableRow[]>([]);
@@ -112,6 +122,7 @@ export function PostingViewer({
       sort: postingSort,
       rankStatus: postingRankStatus === 'all' ? undefined : postingRankStatus,
       archiveVisibility: postingArchiveVisibility,
+      applicationStatusFilter: postingApplicationStatusFilter,
       pageSize: postingPageSize,
       scrapeRunId,
     }),
@@ -122,6 +133,7 @@ export function PostingViewer({
       postingSort,
       postingRankStatus,
       postingArchiveVisibility,
+      postingApplicationStatusFilter,
       postingPageSize,
       scrapeRunId,
     ]
@@ -526,6 +538,29 @@ export function PostingViewer({
     }
   };
 
+  const onSetApplicationStatus = async (
+    posting: PostingTableRow,
+    status: ApplicationStatus | null
+  ) => {
+    setApplicationBusyPostingId(posting._id);
+    setPostingMessage('');
+    try {
+      await setApplicationStatus({ postingId: posting._id, status });
+      const label = status
+        ? APPLICATION_STATUS_LABELS[status]
+        : 'cleared';
+      setPostingMessage(`Updated '${posting.title}' application status to ${label}.`);
+    } catch (error) {
+      setPostingMessage(
+        error instanceof Error
+          ? `Could not update application status: ${error.message}`
+          : 'Could not update application status.'
+      );
+    } finally {
+      setApplicationBusyPostingId(null);
+    }
+  };
+
   const onViewActiveForCompany = (company: string) => {
     if (onViewActiveForCompanyNavigate) {
       onViewActiveForCompanyNavigate(company);
@@ -738,6 +773,23 @@ export function PostingViewer({
               <option value='bad'>Archived — bad</option>
             </select>
             <select
+              className='filters__select filters__select--application-status'
+              value={postingApplicationStatusFilter}
+              onChange={(event) =>
+                setPostingApplicationStatusFilter(
+                  event.target.value as PostingApplicationStatusFilter
+                )
+              }
+            >
+              <option value='any'>All statuses</option>
+              <option value='unset'>No status</option>
+              {APPLICATION_STATUS_VALUES.map((status) => (
+                <option key={status} value={status}>
+                  {APPLICATION_STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
+            <select
               className='filters__select filters__select--sort'
               value={postingSort}
               onChange={(event) => setPostingSort(event.target.value as PostingSort)}
@@ -786,7 +838,11 @@ export function PostingViewer({
                     selectedCount > 0 ? `Archive (${selectedCount})` : 'Archive'
                   }
                   disabled={
-                    !selectedCount || scoreBusy || isClearing || archiveBusyPostingId !== null
+                    !selectedCount ||
+                    scoreBusy ||
+                    isClearing ||
+                    archiveBusyPostingId !== null ||
+                    applicationBusyPostingId !== null
                   }
                   onSelect={(archiveLabel) => void onBulkArchiveSelected(archiveLabel)}
                 />
@@ -809,7 +865,8 @@ export function PostingViewer({
                 scoreBusy ||
                 isClearing ||
                 deletingPostingId !== null ||
-                archiveBusyPostingId !== null
+                archiveBusyPostingId !== null ||
+                applicationBusyPostingId !== null
               }
             >
               Delete selected ({selectedCount})
@@ -822,6 +879,8 @@ export function PostingViewer({
         viewingArchived={viewingArchived}
         deletingPostingId={deletingPostingId}
         archiveBusyPostingId={archiveBusyPostingId}
+        applicationBusyPostingId={applicationBusyPostingId}
+        onSetApplicationStatus={onSetApplicationStatus}
         onDeletePosting={onDeletePosting}
         onArchivePosting={viewingArchived ? undefined : onArchivePosting}
         onUnarchivePosting={viewingArchived ? onUnarchivePosting : undefined}

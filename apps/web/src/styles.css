@@ -1053,6 +1053,14 @@ label.posting-list-select-all input {
   margin-bottom: 0.45rem;
 }
 
+.posting-item__controls-leading {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
 .posting-item__controls-selection {
   flex-shrink: 0;
 }
@@ -1154,6 +1162,103 @@ label.posting-list-select-all input {
   color: #fca5a5;
   border-color: rgba(252, 165, 165, 0.35);
   background: rgba(239, 68, 68, 0.12);
+}
+
+.posting-application-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.posting-application-badge--want_to_apply {
+  color: #fde68a;
+  border-color: rgba(253, 230, 138, 0.35);
+  background: rgba(234, 179, 8, 0.14);
+}
+
+.posting-application-badge--applied {
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.35);
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.posting-application-badge--interview {
+  color: #c4b5fd;
+  border-color: rgba(196, 181, 253, 0.35);
+  background: rgba(139, 92, 246, 0.12);
+}
+
+.posting-application-badge--offer {
+  color: #86efac;
+  border-color: rgba(134, 239, 172, 0.35);
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.posting-application-badge--rejected {
+  color: #fca5a5;
+  border-color: rgba(252, 165, 165, 0.35);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.posting-application-badge--wont_apply {
+  color: #d1d5db;
+  border-color: rgba(209, 213, 219, 0.35);
+  background: rgba(107, 114, 128, 0.18);
+}
+
+.posting-application-status-select {
+  font-size: 0.8rem;
+  max-width: 9.5rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: 4px;
+  border: 1px solid var(--border, #334155);
+  background: var(--surface, #1e293b);
+  color: inherit;
+}
+
+.posting-bookmark-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(30, 41, 59, 0.6);
+  color: #94a3b8;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.posting-bookmark-btn:hover:not(:disabled) {
+  border-color: rgba(253, 230, 138, 0.5);
+  color: #fde68a;
+}
+
+.posting-bookmark-btn--active {
+  border-color: rgba(234, 179, 8, 0.65);
+  background: rgba(234, 179, 8, 0.18);
+  color: #fde68a;
+}
+
+.posting-bookmark-btn--active:hover:not(:disabled) {
+  background: rgba(234, 179, 8, 0.28);
+  color: #fef08a;
+}
+
+.posting-bookmark-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.posting-bookmark-btn__icon {
+  font-size: 1.05rem;
+  line-height: 1;
 }
 
 /** Archive actions (split button). */

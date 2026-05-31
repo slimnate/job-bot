@@ -29,6 +29,17 @@ export const postingListRowValidator = v.object({
   descriptionSnippet: v.string(),
   archivedAt: v.optional(v.number()),
   archiveLabel: v.optional(v.union(v.literal('good'), v.literal('bad'))),
+  applicationStatus: v.optional(
+    v.union(
+      v.literal('want_to_apply'),
+      v.literal('applied'),
+      v.literal('interview'),
+      v.literal('offer'),
+      v.literal('rejected'),
+      v.literal('wont_apply')
+    )
+  ),
+  applicationStatusUpdatedAt: v.optional(v.number()),
   latestRanking: v.union(v.null(), postingListRankingPreviewValidator),
 });
 
@@ -45,6 +56,14 @@ export type PostingListRow = {
   descriptionSnippet: string;
   archivedAt?: number;
   archiveLabel?: 'good' | 'bad';
+  applicationStatus?:
+    | 'want_to_apply'
+    | 'applied'
+    | 'interview'
+    | 'offer'
+    | 'rejected'
+    | 'wont_apply';
+  applicationStatusUpdatedAt?: number;
   latestRanking: {
     scoreOverall: number;
     rankedAt: number;
@@ -106,6 +125,8 @@ export function toPostingListRow(
     descriptionSnippet: truncateDescriptionForList(posting.descriptionSnippet),
     archivedAt: posting.archivedAt,
     archiveLabel: posting.archiveLabel,
+    applicationStatus: posting.applicationStatus,
+    applicationStatusUpdatedAt: posting.applicationStatusUpdatedAt,
     latestRanking: latestRanking
       ? {
           scoreOverall: latestRanking.scoreOverall,

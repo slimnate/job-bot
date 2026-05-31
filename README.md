@@ -97,9 +97,9 @@ Named profiles with optional **Resume (Markdown)** and **Evaluation prompt** for
 
 ### Postings (`/postings`)
 
-- Filter by source, rank status, archive visibility (**active** / **archived** / **good** / **bad**), min score, and text search; sort by score, dates, or archive time
+- Filter by source, rank status, archive visibility (**active** / **archived** / **good** / **bad**), application status (including **Want to apply** as bookmark/intent), min score, and text search; sort by score, dates, or archive time
 - Paginated list (10 / 20 / 50 / 100 rows per page; default 20, saved in `localStorage`)
-- Per row: view, **Score**, archive (good/bad), **Ask**, **Cover letter**, delete; bulk select and bulk actions
+- Per row: view, **Score**, application status dropdown, archive (good/bad), **Ask**, **Cover letter**, delete; bulk select and bulk actions
 - **Score:** OpenAI (Convex) or Cursor CLI (local worker + live log stream)
 - **Ask:** Q&A with markdown answers; OpenAI via Convex or Cursor via worker
 - **Cover letter:** versioned terse outlines; revise prior versions; OpenAI or Cursor
