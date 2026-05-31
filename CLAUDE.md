@@ -5,3 +5,18 @@ When working on Convex code, **always read `convex/_generated/ai/guidelines.md` 
 
 Convex agent skills for common tasks can be installed by running `npx convex ai-files install`.
 <!-- convex-ai-end -->
+
+Follow [AGENTS.md](AGENTS.md) for npm installs, function comments, documentation split, and environment-variable rules.
+
+## Documentation
+
+- **[README.md](README.md)** — End users: install, run, configuration, features, common workflows. Update when behavior visible in the UI or setup changes.
+- **[DEVELOPMENT.md](DEVELOPMENT.md)** — Developers and agents: monorepo layout, schema, APIs, migrations, env/debug reference, scraping/ranking internals. Update for code/architecture changes even if the UI is unchanged.
+
+When adding features, update **both** only when both audiences are affected; otherwise update the minimum doc.
+
+## Environment variables
+
+- **User-definable:** Settings patterns + in-app hints; mention in README if it affects setup or usage.
+- **Env-only (infrastructure):** README infrastructure section + Settings overview where applicable.
+- **Full catalog:** [DEVELOPMENT.md](DEVELOPMENT.md#environment-variables).

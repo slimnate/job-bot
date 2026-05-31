@@ -442,7 +442,7 @@ function normalizeListFilterArgs(args: {
 }
 
 /**
- * Paginated postings list with preview fields only (see README field contract).
+ * Paginated postings list with preview fields only (see DEVELOPMENT.md list contract).
  */
 export const listPage = query({
   args: {

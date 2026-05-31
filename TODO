@@ -7,8 +7,6 @@ Application status tracking. "Starred" feature to mark postings that are importa
 
 Notifications
 
-Optimize README for human consumption
-
 Wizard to create a scoring rubric for any generic type of job the user could want
 
 Review system prompts and make modifications as necessary
@@ -18,3 +16,5 @@ Examine tests created, document test suite, make sure tests (specifically linked
 Add ability to run as a linux service. Create install script.
 
 Add dynamic titles to each page.
+
+Move scheduler queue from memory to convex table

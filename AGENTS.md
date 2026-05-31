@@ -10,8 +10,21 @@ Whenever you would like to add/install new npm packages, do not try to install t
 
 Always be sure to include human readable documentation in the form of function comments. In edge cases, be sure to document those as well.
 
-Always be sure to update the README.md with relevant information any time you make code changes, when necessary for the end user or developer. Document edge cases here as well.
+## Documentation
 
-If I referece a plan in an agent that didn't create it, make sure to update the plan steps as you implement
+- **[README.md](README.md)** — End users: install, run, configuration, features, common workflows. Update when behavior visible in the UI or setup changes.
+- **[DEVELOPMENT.md](DEVELOPMENT.md)** — Developers and agents: monorepo layout, schema, APIs, migrations, env/debug reference, scraping/ranking internals. Update for code/architecture changes even if the UI is unchanged.
 
-Any time you want to add a new ENV variable, check whether it should be a user definable setting or not. If so, implement it following established settings patterns in the code. If it should be env only, document that in the README, as well as on the settings overview page.
+When adding features, update **both** only when both audiences are affected; otherwise update the minimum doc.
+
+Function comments remain the source of truth for non-obvious code behavior.
+
+If you reference a plan in an agent that didn't create it, make sure to update the plan steps as you implement.
+
+## Environment variables
+
+Any time you want to add a new ENV variable, check whether it should be a user definable setting or not.
+
+- **User-definable:** implement following established settings patterns in the code (`appSettingDefinitions.ts`, Settings UI hints); mention in README if it affects setup or usage.
+- **Env-only (infrastructure):** document in README infrastructure section and on the Settings overview page where applicable.
+- **Full key list, defaults, debug flags:** [DEVELOPMENT.md](DEVELOPMENT.md#environment-variables) (not README).
