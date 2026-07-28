@@ -271,7 +271,29 @@ export function buildLinkedInJobsListScrapeExpression(
               continue;
             }
 
-            const detailRoot = li.findJobDetailRoot(document);
+            const expectedJobId =
+              li.getCurrentJobId(window) ||
+              ct.jobIdFromNode(target) ||
+              li.extractJobIdFromHref(href);
+
+            let detailRoot = li.findJobDetailRoot(document);
+            const pollMs = 200;
+            const pollMaxMs = 4000;
+            for (let waited = 0; waited < pollMaxMs; waited += pollMs) {
+              detailRoot = li.findJobDetailRoot(document);
+              if (
+                expectedJobId &&
+                li.detailPanelReady(document, expectedJobId, detailRoot, { requireDescription: false })
+              ) {
+                break;
+              }
+              {
+                const st = scrapeStopped();
+                if (st) return st;
+              }
+              await sleep(pollMs);
+            }
+
             const about = detailRoot
               ? Array.from(detailRoot.querySelectorAll('h2')).find(
                   (h2) => li.normalizeInline(h2.textContent).toLowerCase() === 'about the job'
@@ -283,13 +305,21 @@ export function buildLinkedInJobsListScrapeExpression(
               about.scrollIntoView({ block: 'center', behavior: 'instant' });
             }
             await sleep(400);
-            const expanded = li.expandAboutSection(document, detailRoot);
-            if (expanded) {
-              await sleep(450);
+
+            let descriptionCaptureAttempts = 0;
+            let details = null;
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+              descriptionCaptureAttempts += 1;
+              detailRoot = li.findJobDetailRoot(document);
+              const expanded = li.expandAboutSection(document, detailRoot);
+              if (expanded) {
+                await sleep(450);
+              }
+              details = li.getCurrentDetails(document, window);
+              if (details.description !== na) break;
             }
 
-            const details = li.getCurrentDetails(document, window);
-            const integrity = li.verifyCaptureIntegrity(details);
+            const integrity = li.verifyCaptureIntegrity(details, window);
             if (!integrity.ok) {
               continue;
             }
@@ -298,6 +328,17 @@ export function buildLinkedInJobsListScrapeExpression(
             if (!jobId || !/^\\d+$/.test(String(jobId))) {
               continue;
             }
+
+            const diag = details.extractionDiagnostics || {};
+            if (
+              details.description === na &&
+              diag.hasDetailRoot &&
+              diag.detailLikelyForJob === false &&
+              !li.isStandaloneJobViewPage(window)
+            ) {
+              continue;
+            }
+
             const jobIdKey = String(jobId);
             if (seenJobIds.has(jobIdKey)) {
               continue;
@@ -310,6 +351,11 @@ export function buildLinkedInJobsListScrapeExpression(
               : '';
 
             const salaryTextOut = details.salary !== na ? details.salary : undefined;
+            const extractionDiagnostics = {
+              ...diag,
+              descriptionCaptureAttempts,
+              descriptionMissing: !descriptionStored,
+            };
 
             const jobRecord = {
               externalId: String(jobId),
@@ -323,7 +369,7 @@ export function buildLinkedInJobsListScrapeExpression(
                 link: details.link,
                 pageIndex: pageIndex,
                 round: round,
-                extractionDiagnostics: details.extractionDiagnostics,
+                extractionDiagnostics,
                 listNavRecoveryCount: listNavRecoveryCount,
               },
             };

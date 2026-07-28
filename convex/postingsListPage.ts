@@ -70,6 +70,8 @@ type ListFilterArgs = {
   rankStatus?: 'ranked' | 'unranked';
   archiveVisibility?: ArchiveVisibility;
   applicationStatusFilter?: ApplicationStatusFilter;
+  /** Inclusive lower bound on `job_postings.discoveredAt` (Unix ms). */
+  discoveredAfter?: number;
   scrapeRunId?: Id<'scrape_runs'>;
 };
 
@@ -148,6 +150,16 @@ function postingMatchesRankFilters(
   return true;
 }
 
+function postingMatchesDiscoveredAfter(
+  posting: Doc<'job_postings'>,
+  discoveredAfter: number | undefined
+): boolean {
+  if (discoveredAfter === undefined) {
+    return true;
+  }
+  return posting.discoveredAt >= discoveredAfter;
+}
+
 function postingMatchesListFilters(posting: Doc<'job_postings'>, args: ListFilterArgs): boolean {
   const visibility = normalizeArchiveVisibility(args.archiveVisibility);
   if (!postingMatchesArchiveVisibility(posting, visibility)) {
@@ -158,6 +170,9 @@ function postingMatchesListFilters(posting: Doc<'job_postings'>, args: ListFilte
     return false;
   }
   if (!postingMatchesCompanyFilter(posting, args.company)) {
+    return false;
+  }
+  if (!postingMatchesDiscoveredAfter(posting, args.discoveredAfter)) {
     return false;
   }
   return postingMatchesRankFilters(posting, args);
@@ -251,6 +266,19 @@ function applyArchiveVisibilityFilter<T extends { filter: (fn: (q: FilterApi) =>
     return baseQuery.filter((q) => q.eq(q.field('archiveLabel'), 'good'));
   }
   return baseQuery.filter((q) => q.eq(q.field('archiveLabel'), 'bad'));
+}
+
+/**
+ * Restricts indexed queries to postings discovered at or after the given timestamp.
+ */
+function applyDiscoveredAfterFilter<T extends { filter: (fn: (q: FilterApi) => FilterApi) => T }>(
+  baseQuery: T,
+  discoveredAfter: number | undefined
+): T {
+  if (discoveredAfter === undefined) {
+    return baseQuery;
+  }
+  return baseQuery.filter((q) => q.gte(q.field('discoveredAt'), discoveredAfter));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -358,6 +386,7 @@ function buildIndexedFilteredQuery(ctx: QueryCtx, args: ListFilterArgs) {
 
   let filtered = applyDenormFilters(baseQuery, args);
   filtered = applyApplicationStatusFilter(filtered, statusFilter);
+  filtered = applyDiscoveredAfterFilter(filtered, args.discoveredAfter);
   if (source && !sourceInIndex) {
     filtered = applySourceFilter(filtered, source);
   }
@@ -481,6 +510,7 @@ const listFilterArgsValidator = {
   rankStatus: v.optional(v.union(v.literal('ranked'), v.literal('unranked'))),
   archiveVisibility: v.optional(archiveVisibilityValidator),
   applicationStatusFilter: v.optional(applicationStatusFilterValidator),
+  discoveredAfter: v.optional(v.number()),
   scrapeRunId: v.optional(v.id('scrape_runs')),
 };
 
@@ -493,6 +523,7 @@ function normalizeListFilterArgs(args: {
   rankStatus?: 'ranked' | 'unranked';
   archiveVisibility?: ArchiveVisibility;
   applicationStatusFilter?: ApplicationStatusFilter;
+  discoveredAfter?: number;
   scrapeRunId?: Id<'scrape_runs'>;
 }): ListFilterArgs {
   return {
@@ -504,6 +535,7 @@ function normalizeListFilterArgs(args: {
     rankStatus: args.rankStatus,
     archiveVisibility: args.archiveVisibility,
     applicationStatusFilter: args.applicationStatusFilter,
+    discoveredAfter: args.discoveredAfter,
     scrapeRunId: args.scrapeRunId,
   };
 }

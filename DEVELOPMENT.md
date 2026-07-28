@@ -142,7 +142,7 @@ Each row includes posting metadata, truncated `descriptionSnippet`, and latest r
 | Full scores / Summary | `ranking.getLatestReasoning` |
 | View modal | `postings.getDetail` |
 
-Filters: `archiveVisibility` (`active` \| `archived` \| `good` \| `bad`), `applicationStatusFilter` (`any` \| `unset` \| status literal), `source`, `company`, `rankStatus`, `minScore`, text `query`, `sort`, optional `scrapeRunId`.
+Filters: `archiveVisibility` (`active` \| `archived` \| `good` \| `bad`), `applicationStatusFilter` (`any` \| `unset` \| status literal), `source`, `company`, `rankStatus`, `minScore`, text `query`, `sort`, optional `discoveredAfter` (Unix ms lower bound on `discoveredAt`; UI presets: all / today / last 7d / last 30d), optional `scrapeRunId`.
 
 ## Settings system
 
@@ -221,8 +221,21 @@ Bound to `127.0.0.1` when `WORKER_HTTP_TRIGGER_PORT` is set. Unauthenticated; CO
 - Implementation: `apps/worker/src/sources/linkedinJobs.ts` (CDP), not `packages/agent-core` alone.
 - Profile: `~/.config/job-bot/chrome-profile` or `chrome-profile-<WORKER_ID>` unless `WORKER_CHROME_USER_DATA_DIR` is set.
 - Search: UI typeahead `"search in location"` when both set; preferences hub when search empty.
+  - Preferences path waits for the “Jobs based on your preferences” module and its “Show all” control
+    (`linkedinPreferencesUi.js`) — the jobs shell can look ready from the page title before that card mounts.
+  - “Show all” is matched by preferences heading ancestry, `JobSearchOrigin_PREFERENCES_LANDING` +
+    `originToLandingJobPostings` href, or SDUI span + `#arrow-right-small` label (not obfuscated classes).
 - Descriptions stored as GitHub-flavored markdown in `descriptionSnippet`.
+- After each list-card click, the worker polls up to ~4s for the detail pane to match the job id
+  (`detailPanelReady`), expands **Show more**, retries extraction once if still empty, and records
+  `descriptionCaptureAttempts` / `descriptionMissing` in `rawPayload.extractionDiagnostics`.
+- `verifyCaptureIntegrity` rejects stale detail-pane captures when `detailLikelyForJob` is false
+  (split-pane search only; standalone `/jobs/view/` pages are exempt).
 - Field extraction scopes to active job card + detail pane; diagnostics in `rawPayload.extractionDiagnostics`.
+- The **job-capture** extension vendors the same `linkedinScrapeInpage.js` and
+  `linkedinScrapeClickTargets.js` modules — keep them in sync when scraping logic changes.
+- List click targets: SDUI `SearchResultsMainContent` cards with UUID or `job-card-component-ref-{id}` keys
+  (plus dismiss button); legacy `job-card-container` still supported.
 - Regression tests: `npm run test:worker` (worker package uses `jsdom`).
 
 ## Migrations & one-time commands

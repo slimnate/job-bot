@@ -31,6 +31,10 @@ function loadLinkedInSearchUiSource(): string {
   return readFileSync(join(__linkedinJobsDir, 'linkedinSearchUi.js'), 'utf8');
 }
 
+function loadLinkedInPreferencesUiSource(): string {
+  return readFileSync(join(__linkedinJobsDir, 'linkedinPreferencesUi.js'), 'utf8');
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -463,47 +467,67 @@ async function waitForLinkedInJobsShell(
 
 /**
  * Clicks “Show all” on the **Jobs based on your preferences** module.
- *
- * LinkedIn often places the heading in a narrow inner div; “Show all” sits in a sibling column under a
- * wider flex/grid parent. Older logic used `closest('div[class*="card"]')` + immediate container — but
- * obfuscated class names no longer contain `card`, and the first matching `div` ancestor is too small
- * and does not contain the link. We walk up the DOM and search each ancestor for a Show-all control.
+ * Logic lives in `linkedinPreferencesUi.js` (heading walk + href/text/span fallbacks).
  */
-const PREFERENCES_CLICK_SCRIPT = `(() => {
-  function norm(s) {
-    return (s || '').replace(/\\s+/g, ' ').trim();
-  }
-  function isPreferencesHeading(h) {
-    const t = norm(h.textContent);
-    return /jobs based on your preferences/i.test(t);
-  }
-  const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4'));
-  const pref = headings.find(isPreferencesHeading);
-  if (!pref) {
-    return { error: 'PREF_CARD_MISSING' };
-  }
-  let scope = pref.parentElement;
-  for (let depth = 0; depth < 14 && scope; depth++) {
-    const candidates = Array.from(
-      scope.querySelectorAll('a, button, span[role="button"], [role="link"]')
-    );
-    const showAllEl = candidates.find((el) => {
-      const t = norm(el.textContent);
-      return t === 'Show all' || /^Show all\\b/i.test(t);
-    });
-    if (showAllEl) {
-      const clickable =
-        showAllEl instanceof HTMLAnchorElement || showAllEl instanceof HTMLButtonElement
-          ? showAllEl
-          : showAllEl.closest('a, button');
-      const target = clickable instanceof HTMLElement ? clickable : showAllEl;
-      target.click();
-      return { ok: true, via: 'ancestor_scope', depth };
+function buildLinkedInPreferencesClickExpression(): string {
+  const PREFERENCES_UI = loadLinkedInPreferencesUiSource();
+  return `(() => {
+    ${PREFERENCES_UI}
+    return globalThis.__jobBotLiPreferencesUi.clickPreferencesShowAll(document);
+  })()`;
+}
+
+function buildLinkedInPreferencesReadyExpression(): string {
+  const PREFERENCES_UI = loadLinkedInPreferencesUiSource();
+  return `(() => {
+    ${PREFERENCES_UI}
+    return globalThis.__jobBotLiPreferencesUi.pollPreferencesShowAllReady(document);
+  })()`;
+}
+
+type LinkedInPreferencesReadyPoll = {
+  ready: boolean;
+  error?: string;
+  depth?: number;
+  via?: string;
+};
+
+/**
+ * Waits until the preferences hub heading and “Show all” control are in the DOM.
+ * `waitForLinkedInJobsShell` can return early from the page title alone before this module mounts.
+ */
+async function waitForPreferencesShowAll(driver: ChromeDriver, timeoutMs: number): Promise<void> {
+  const pollScript = buildLinkedInPreferencesReadyExpression();
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    let state: LinkedInPreferencesReadyPoll;
+    try {
+      state = await driver.evaluate<LinkedInPreferencesReadyPoll>(pollScript);
+    } catch (err) {
+      workerLog.warn('linkedin.preferences_hub', {
+        phase: 'poll_evaluate_failed',
+        message: err instanceof Error ? err.message : String(err),
+      });
+      await ensureWorkerChromeForLinkedIn();
+      await sleep(400);
+      continue;
     }
-    scope = scope.parentElement;
+    if (state.ready) {
+      workerLog.info('linkedin.preferences_hub', {
+        phase: 'show_all_ready',
+        depth: state.depth ?? null,
+        via: state.via ?? null,
+        waitedMs: Date.now() - start,
+      });
+      return;
+    }
+    await sleep(400);
   }
-  return { error: 'SHOW_ALL_MISSING' };
-})()`;
+  throw new Error(
+    'Timed out waiting for LinkedIn “Jobs based on your preferences” / “Show all”. ' +
+      'Set job preferences on LinkedIn or queue a run with a non-empty LinkedIn search query.'
+  );
+}
 
 /**
  * Fills the LinkedIn /jobs/ search typeahead (SDUI `jobSearchBox` or legacy keyword field) and submits.
@@ -771,8 +795,9 @@ export async function collectLinkedInPostings(params: {
         });
       }
 
+      await waitForPreferencesShowAll(params.driver, 120_000);
       const prefResult = await params.driver.evaluate<{ ok?: boolean; error?: string }>(
-        PREFERENCES_CLICK_SCRIPT
+        buildLinkedInPreferencesClickExpression()
       );
 
       if (prefResult.error === 'PREF_CARD_MISSING' || prefResult.error === 'SHOW_ALL_MISSING') {

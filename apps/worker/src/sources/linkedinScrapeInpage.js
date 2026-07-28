@@ -224,11 +224,28 @@
 
   /**
    * Finds the list-row / card root for a job id (sidebar list), for scoped chips (salary, location).
+   * Prefers SDUI `job-card-component-ref-{id}` (list cards often have no /jobs/view/ anchor).
    */
   function findJobListCardRoot(doc, jobId) {
     if (!jobId) return null;
+    const byRef = doc.querySelector(
+      'div[role="button"][componentkey="job-card-component-ref-' + jobId + '"]'
+    );
+    if (byRef) return byRef;
+    const byData =
+      doc.querySelector('li[data-occludable-job-id="' + jobId + '"]') ||
+      doc.querySelector('li[data-job-id="' + jobId + '"]') ||
+      doc.querySelector('.job-card-container[data-job-id="' + jobId + '"]') ||
+      doc.querySelector('[data-job-id="' + jobId + '"]');
+    if (byData) return byData;
+
     const needle = '/jobs/view/' + jobId;
-    const anchors = Array.from(doc.querySelectorAll('a[href*="/jobs/view/"]'));
+    const listRoot =
+      doc.querySelector(
+        'div[data-component-type="LazyColumn"][componentkey="SearchResultsMainContent"], div[data-testid="lazy-column"][componentkey="SearchResultsMainContent"]'
+      ) || null;
+    const anchorScope = listRoot || doc;
+    const anchors = Array.from(anchorScope.querySelectorAll('a[href*="/jobs/view/"]'));
     const match = anchors.find((a) => (a.getAttribute('href') || a.href || '').includes(needle));
     if (!match) return null;
     let el = match;
@@ -242,6 +259,7 @@
           el.matches('.jobs-search-results__list-item') ||
           el.matches('div[role="listitem"]') ||
           el.matches('.job-card-container') ||
+          el.matches('div[role="button"][componentkey^="job-card-component-ref-"]') ||
           el.matches('li.jobs-search-results__list-item'))
       ) {
         return el;
@@ -268,6 +286,8 @@
       '[data-testid="job-details"]',
       '.scaffold-layout__detail',
       'div.jobs-details',
+      'div[componentkey^="JobDetails_AboutTheJob_"]',
+      'div[data-sdui-component="com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob"]',
     ];
     for (const sel of selectors) {
       const el = doc.querySelector(sel);
@@ -281,7 +301,7 @@
     if (aboutHeading) {
       const panel =
         aboutHeading.closest(
-          'div[class*="jobs-details"], div[class*="job-details"], article, main, section, div[componentkey]'
+          'div[componentkey^="JobDetails_AboutTheJob_"], div[data-sdui-component*="aboutTheJob"], div[class*="jobs-details"], div[class*="job-details"], article, main, section, div[componentkey]'
         ) || aboutHeading.parentElement?.parentElement;
       if (panel) return panel;
     }
@@ -289,14 +309,20 @@
   }
 
   /**
-   * True when the detail subtree plausibly belongs to `jobId` (href, data attrs, or text).
+   * True when the detail subtree plausibly belongs to `jobId` (href, data attrs, or SDUI keys).
    */
   function detailPanelLikelyForJob(detailRoot, jobId) {
     if (!detailRoot || !jobId) return false;
     const html = detailRoot.innerHTML || '';
     if (html.includes('/jobs/view/' + jobId) || html.includes('currentJobId=' + jobId)) return true;
+    if (html.includes('JobDetails_AboutTheJob_' + jobId) || html.includes('job-card-component-ref-' + jobId)) {
+      return true;
+    }
     if (detailRoot.querySelector('[href*="/jobs/view/' + jobId + '"]')) return true;
     if (detailRoot.querySelector('[data-job-id="' + jobId + '"]')) return true;
+    const ck = detailRoot.getAttribute?.('componentkey') || '';
+    if (ck.includes(jobId)) return true;
+    if (detailRoot.querySelector('[componentkey*="' + jobId + '"]')) return true;
     return false;
   }
 
@@ -330,8 +356,20 @@
     const titleFromAnchor = normalizeInline(chosenAnchor?.textContent || '');
     const linkFromAnchor = chosenAnchor?.href || '';
     const titleTagText = normalizeInline(win.document.title.split('|')[0] || '');
+    // SDUI list cards: title is plain text (no /jobs/view/ anchor); first substantial <p> is the role.
+    let titleFromCard = '';
+    if (!titleFromAnchor && cardRoot) {
+      const paragraphs = Array.from(cardRoot.querySelectorAll('p'));
+      for (const p of paragraphs) {
+        const t = normalizeInline(p.textContent || '');
+        if (t.length >= 3 && t.length <= 180 && !/^viewed$/i.test(t) && !/^promoted$/i.test(t)) {
+          titleFromCard = t;
+          break;
+        }
+      }
+    }
     return {
-      title: titleFromAnchor || titleTagText || na,
+      title: titleFromAnchor || titleFromCard || titleTagText || na,
       link: buildCanonicalJobLink(linkFromAnchor, currentJobId) || win.location.href,
     };
   }
@@ -405,6 +443,13 @@
         lower.includes('posted')
       );
     };
+    const looksLikeLocation = (part) =>
+      /\bremote\b/i.test(part) ||
+      /,\s*[A-Z]{2}\b/.test(part) ||
+      /\([^)]*Remote[^)]*\)/i.test(part) ||
+      /^United States\b/i.test(part) ||
+      /\bMetropolitan Area\b/i.test(part);
+
     const tryParagraphsNear = (anchor) => {
       if (!anchor) return null;
       const candidates = [];
@@ -430,22 +475,32 @@
     if (fromCard) return fromCard;
 
     if (cardRoot) {
-      const lines = normalizeInline(cardRoot.innerText || '')
-        .split('·')
-        .map((p) => normalizeInline(p))
-        .filter(Boolean);
-      for (const part of lines) {
-        if (!isNoise(part) && (/\bremote\b/i.test(part) || /,\s*[A-Z]{2}\b/.test(part))) {
-          return part;
+      // SDUI cards (ex/example-jobs.html): location is its own <p>, not ·-joined with company.
+      for (const paragraph of Array.from(cardRoot.querySelectorAll('p'))) {
+        const line = normalizeInline(paragraph.innerText || paragraph.textContent || '');
+        if (!line || isNoise(line) || line.includes('·')) continue;
+        if (looksLikeLocation(line)) return line;
+      }
+      const cardText = normalizeInline(cardRoot.innerText || cardRoot.textContent || '');
+      if (cardText.includes('·')) {
+        const lines = cardText
+          .split('·')
+          .map((p) => normalizeInline(p))
+          .filter(Boolean);
+        for (const part of lines) {
+          if (!isNoise(part) && looksLikeLocation(part)) {
+            return part;
+          }
         }
       }
     }
 
     if (detailRoot) {
-      const detailText = normalizeInline(detailRoot.innerText || '');
+      const detailText = normalizeInline(detailRoot.innerText || detailRoot.textContent || '');
       const locationPatterns = [
         /\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)*,\s?[A-Z]{2}(?:\s*\([^)]+\))?\b/,
         /\b[A-Z][A-Za-z]+(?:\s[A-Z][A-Za-z]+)*\s+\(Remote\)\b/,
+        /\bUnited States\s*\(Remote\)\b/i,
         /\bRemote\b/i,
       ];
       for (const pattern of locationPatterns) {
@@ -520,6 +575,43 @@
     return { text: null, source: null };
   }
 
+  /**
+   * True when the right-hand detail pane appears loaded for `jobId`.
+   * When `requireDescription` is set, also requires expandable description content or an About heading.
+   */
+  function detailPanelReady(doc, jobId, detailRoot, options) {
+    const opts = options || {};
+    const requireDescription = Boolean(opts.requireDescription);
+    if (!jobId || !/^\d+$/.test(String(jobId))) return false;
+
+    const root = detailRoot || findJobDetailRoot(doc);
+    if (!root) return false;
+    if (!detailPanelLikelyForJob(root, jobId)) return false;
+
+    if (!requireDescription) return true;
+
+    const descriptionSelectors = [
+      'div[componentkey^="JobDetails_AboutTheJob_"] [data-testid="expandable-text-box"]',
+      'div[data-sdui-component="com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob"] [data-testid="expandable-text-box"]',
+      '[data-testid="expandable-text-box"]',
+    ];
+    for (const selector of descriptionSelectors) {
+      const node = root.querySelector(selector);
+      if (node && normalizeInline(node.textContent || '')) return true;
+    }
+
+    const aboutHeading = Array.from(root.querySelectorAll('h2')).find(
+      (h2) => normalizeInline(h2.textContent).toLowerCase() === 'about the job'
+    );
+    return Boolean(aboutHeading);
+  }
+
+  /** Standalone /jobs/view/{id} page (no split-pane list). */
+  function isStandaloneJobViewPage(win) {
+    const path = win?.location?.pathname || '';
+    return /^\/jobs\/view\/\d+/i.test(path) && !/^\/jobs\/search\/?/i.test(path);
+  }
+
   function expandAboutSection(doc, detailRoot) {
     const scope =
       detailRoot ||
@@ -582,7 +674,7 @@
     };
   }
 
-  function verifyCaptureIntegrity(details) {
+  function verifyCaptureIntegrity(details, win) {
     const id = String(details.externalId || '').trim();
     if (!id || !/^\d+$/.test(id)) return { ok: false, reason: 'bad_id' };
     const d = details.extractionDiagnostics || {};
@@ -590,6 +682,10 @@
       return { ok: false, reason: 'url_job_mismatch' };
     }
     if (!d.hasListCard && !d.hasDetailRoot) return { ok: false, reason: 'no_scope' };
+    const standalone = win ? isStandaloneJobViewPage(win) : false;
+    if (d.hasDetailRoot && !standalone && d.detailLikelyForJob === false) {
+      return { ok: false, reason: 'stale_detail_pane' };
+    }
     return { ok: true, reason: null };
   }
 
@@ -605,6 +701,8 @@
     findJobListCardRoot,
     findJobDetailRoot,
     detailPanelLikelyForJob,
+    detailPanelReady,
+    isStandaloneJobViewPage,
     getTitleAndLink,
     getCompany,
     getDescription,

@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 import { JSDOM } from 'jsdom';
 
+import { buildLinkedInJobsListScrapeExpression } from './linkedinScrapeBundle.ts';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const CLICK_TARGETS = readFileSync(join(__dirname, 'linkedinScrapeClickTargets.js'), 'utf8');
 
@@ -36,11 +38,43 @@ const SEARCH_RESULTS_LIST = `
   </div>
 `;
 
+/** Current SDUI search-results cards (ex/example-jobs.html): job-card-component-ref-{id}. */
+const SEARCH_RESULTS_JOB_CARD_REF_LIST = `
+  <div data-testid="lazy-column" data-component-type="LazyColumn" componentkey="SearchResultsMainContent">
+    <div role="button" tabindex="0" componentkey="job-card-component-ref-4400430326">
+      <div componentkey="job-card-component-ref-4400430326">
+        <p><span>Fullstack Engineer</span></p>
+        <p>Koalafi</p>
+        <p>United States (Remote)</p>
+        <button type="button" aria-label="Dismiss Fullstack Engineer job">Dismiss</button>
+      </div>
+    </div>
+    <div role="button" tabindex="0" componentkey="job-card-component-ref-4428161136">
+      <div componentkey="job-card-component-ref-4428161136">
+        <p><span>Software Engineer, Feature Team</span></p>
+        <p>Other Co</p>
+        <p>Remote</p>
+        <button type="button" aria-label="Dismiss Software Engineer, Feature Team job">Dismiss</button>
+      </div>
+    </div>
+  </div>
+`;
+
 const DETAIL_PANE = `
   <div class="jobs-search__job-details" componentkey="JobDetails_AboutTheJob_1111111111">
     <a class="job-card-list__title" href="https://www.linkedin.com/jobs/view/1111111111/">Software Engineer</a>
     <h2>About the job</h2>
     <p>Detail body for selected job.</p>
+  </div>
+`;
+
+const DETAIL_PANE_JOB_CARD_REF = `
+  <div componentkey="JobDetails_AboutTheJob_4400430326">
+    <div data-sdui-component="com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob">
+      <a href="https://www.linkedin.com/jobs/view/4400430326/?trackingId=x">Fullstack Engineer</a>
+      <h2>About the job</h2>
+      <span data-testid="expandable-text-box">At Koalafi, we believe in a world where no one has to put an important purchase on hold. Full description body for the role.</span>
+    </div>
   </div>
 `;
 
@@ -153,4 +187,27 @@ test('legacy page without SearchResultsMainContent still returns list-scoped tar
   const targets = ct.getClickableTargets(dom.window.document);
   assert.ok(targets.length >= 1);
   assert.strictEqual(targets[0].getAttribute('role'), 'button');
+});
+
+test('example-jobs SDUI: job-card-component-ref cards are click targets', () => {
+  const html = `<html><body>${SEARCH_RESULTS_JOB_CARD_REF_LIST}${DETAIL_PANE_JOB_CARD_REF}</body></html>`;
+  const dom = new JSDOM(html, {
+    url: 'https://www.linkedin.com/jobs/search-results/?currentJobId=4400430326',
+    runScripts: 'dangerously',
+  });
+  const ct = loadClickTargets(dom);
+  const targets = ct.getClickableTargets(dom.window.document);
+  assert.strictEqual(targets.length, 2);
+  assert.strictEqual(targets[0].getAttribute('componentkey'), 'job-card-component-ref-4400430326');
+  assert.ok(ct.isLikelyJobCardButton(targets[0]));
+  assert.strictEqual(ct.jobIdFromNode(targets[0]), '4400430326');
+  assert.ok(targets.every((t) => !ct.isInsideJobDetailPanel(t, dom.window.document)));
+});
+
+test('scrape bundle expression polls detail panel and retries description capture', () => {
+  const expr = buildLinkedInJobsListScrapeExpression('none', 1, undefined);
+  assert.match(expr, /detailPanelReady/);
+  assert.match(expr, /descriptionCaptureAttempts/);
+  assert.match(expr, /descriptionMissing/);
+  assert.match(expr, /verifyCaptureIntegrity\(details, window\)/);
 });

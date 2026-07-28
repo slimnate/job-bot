@@ -90,15 +90,24 @@
   }
 
   /**
+   * True for SDUI list cards keyed as `job-card-component-ref-{numericJobId}` (ex/example-jobs.html).
+   */
+  function isJobCardComponentRefKey(componentKey) {
+    return /^job-card-component-ref-\d+$/i.test(componentKey || '');
+  }
+
+  /**
    * Dismissible SDUI job card in SearchResultsMainContent.
+   * Accepts legacy UUID `componentkey` values and newer `job-card-component-ref-{id}` keys.
    */
   function isLikelyJobCardButton(node) {
     if (!node || !node.matches || !node.matches('div[role="button"][componentkey]')) return false;
     const componentKey = node.getAttribute('componentkey') || '';
     const hasUuidLikeComponentKey = /^[0-9a-f-]{24,}$/i.test(componentKey);
+    const hasJobCardComponentRef = isJobCardComponentRefKey(componentKey);
     const hasDismissButton = Boolean(node.querySelector('button[aria-label^="Dismiss "]'));
     const textLength = (node.textContent || '').trim().length;
-    return hasUuidLikeComponentKey && hasDismissButton && textLength > 40;
+    return (hasUuidLikeComponentKey || hasJobCardComponentRef) && hasDismissButton && textLength > 40;
   }
 
   /**
@@ -167,13 +176,22 @@
     return true;
   }
 
+  /**
+   * Numeric job id from `job-card-component-ref-{id}` or legacy data-job-id attrs.
+   */
+  function jobIdFromNode(node) {
+    if (!node || !node.getAttribute) return '';
+    const fromData =
+      node.getAttribute('data-occludable-job-id') || node.getAttribute('data-job-id') || '';
+    if (fromData && /^\d+$/.test(fromData)) return fromData;
+    const ck = node.getAttribute('componentkey') || '';
+    const refMatch = ck.match(/^job-card-component-ref-(\d+)$/i);
+    return refMatch ? refMatch[1] : '';
+  }
+
   function targetDedupeKey(selector, node, clickableNode) {
     const href = clickableNode.getAttribute('href') || clickableNode.href || '';
-    const nodeJobId =
-      node.getAttribute?.('data-occludable-job-id') ||
-      node.getAttribute?.('data-job-id') ||
-      clickableNode.getAttribute?.('data-job-id') ||
-      '';
+    const nodeJobId = jobIdFromNode(node) || jobIdFromNode(clickableNode);
     const componentKey = clickableNode.getAttribute?.('componentkey') || '';
     return (
       selector +
@@ -273,9 +291,11 @@
     getJobsListRoot,
     isInsideJobDetailPanel,
     isExcludedClickTarget,
+    isJobCardComponentRefKey,
     isLikelyJobCardButton,
     findLegacyJobCardClickTarget,
     toClickableNode,
+    jobIdFromNode,
     getClickableTargets,
     getScrollableResultsContainer,
   };

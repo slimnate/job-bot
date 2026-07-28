@@ -16,5 +16,3 @@ Examine tests created, document test suite, make sure tests (specifically linked
 Add ability to run as a linux service. Create install script.
 
 Add dynamic titles to each page.
-
-Move scheduler queue from memory to convex table

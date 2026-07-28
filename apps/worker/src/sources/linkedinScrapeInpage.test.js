@@ -203,13 +203,143 @@ test('description ul/li lists are captured as markdown bullets', () => {
 test('verifyCaptureIntegrity rejects url vs posting id mismatch', () => {
   const dom = new JSDOM('<html><body></body></html>', { runScripts: 'dangerously' });
   const li = loadLi(dom);
-  const v = li.verifyCaptureIntegrity({
-    externalId: '1',
-    extractionDiagnostics: {
-      currentJobIdFromUrl: '2',
-      hasListCard: true,
-      hasDetailRoot: true,
+  const v = li.verifyCaptureIntegrity(
+    {
+      externalId: '1',
+      extractionDiagnostics: {
+        currentJobIdFromUrl: '2',
+        hasListCard: true,
+        hasDetailRoot: true,
+        detailLikelyForJob: true,
+      },
     },
-  });
+    dom.window
+  );
   assert.strictEqual(v.ok, false);
+  assert.strictEqual(v.reason, 'url_job_mismatch');
+});
+
+test('detailPanelReady is true when detail pane matches job id and has description content', () => {
+  const html = `
+    <html><body>
+      <div class="jobs-search__job-details">
+        <a href="https://www.linkedin.com/jobs/view/4399229719/">Engineer</a>
+        <h2>About the job</h2>
+        <div data-testid="expandable-text-box">Build great products.</div>
+      </div>
+    </body></html>`;
+  const dom = new JSDOM(html, {
+    url: 'https://www.linkedin.com/jobs/search/?currentJobId=4399229719',
+    runScripts: 'dangerously',
+  });
+  const li = loadLi(dom);
+  const detailRoot = li.findJobDetailRoot(dom.window.document);
+  assert.ok(
+    li.detailPanelReady(dom.window.document, '4399229719', detailRoot, { requireDescription: true })
+  );
+});
+
+test('detailPanelReady is false when detail pane belongs to a different job', () => {
+  const html = `
+    <html><body>
+      <div class="jobs-search__job-details">
+        <a href="https://www.linkedin.com/jobs/view/1111111111/">Other job</a>
+        <h2>About the job</h2>
+        <div data-testid="expandable-text-box">Wrong pane content.</div>
+      </div>
+    </body></html>`;
+  const dom = new JSDOM(html, {
+    url: 'https://www.linkedin.com/jobs/search/?currentJobId=4399229719',
+    runScripts: 'dangerously',
+  });
+  const li = loadLi(dom);
+  const detailRoot = li.findJobDetailRoot(dom.window.document);
+  assert.ok(!li.detailPanelReady(dom.window.document, '4399229719', detailRoot));
+});
+
+test('verifyCaptureIntegrity rejects stale detail pane on split-pane search', () => {
+  const dom = new JSDOM('<html><body></body></html>', {
+    url: 'https://www.linkedin.com/jobs/search/?currentJobId=4399229719',
+    runScripts: 'dangerously',
+  });
+  const li = loadLi(dom);
+  const v = li.verifyCaptureIntegrity(
+    {
+      externalId: '4399229719',
+      extractionDiagnostics: {
+        hasListCard: true,
+        hasDetailRoot: true,
+        detailLikelyForJob: false,
+      },
+    },
+    dom.window
+  );
+  assert.strictEqual(v.ok, false);
+  assert.strictEqual(v.reason, 'stale_detail_pane');
+});
+
+test('verifyCaptureIntegrity allows stale detailLikelyForJob on standalone job view page', () => {
+  const dom = new JSDOM('<html><body></body></html>', {
+    url: 'https://www.linkedin.com/jobs/view/4399229719/',
+    runScripts: 'dangerously',
+  });
+  const li = loadLi(dom);
+  const v = li.verifyCaptureIntegrity(
+    {
+      externalId: '4399229719',
+      extractionDiagnostics: {
+        hasListCard: false,
+        hasDetailRoot: true,
+        detailLikelyForJob: false,
+      },
+    },
+    dom.window
+  );
+  assert.strictEqual(v.ok, true);
+});
+
+test('example-jobs SDUI: list card root uses job-card-component-ref and extracts fields', () => {
+  const html = `
+    <html><body>
+      <div data-testid="lazy-column" componentkey="SearchResultsMainContent">
+        <div role="button" componentkey="job-card-component-ref-4400430326">
+          <p><span>Fullstack Engineer</span></p>
+          <p>Koalafi</p>
+          <p>United States (Remote)</p>
+          <button aria-label="Dismiss Fullstack Engineer job">Dismiss</button>
+        </div>
+        <div role="button" componentkey="job-card-component-ref-4428161136">
+          <p>Other Role</p>
+          <p>Other Co</p>
+          <span>$200K/yr - $250K/yr</span>
+          <button aria-label="Dismiss Other Role job">Dismiss</button>
+        </div>
+      </div>
+      <div componentkey="JobDetails_AboutTheJob_4400430326">
+        <div data-sdui-component="com.linkedin.sdui.generated.jobseeker.dsl.impl.aboutTheJob">
+          <a href="https://www.linkedin.com/jobs/view/4400430326/">Fullstack Engineer</a>
+          <h2>About the job</h2>
+          <span data-testid="expandable-text-box">At Koalafi, we believe in a world where no one has to put an important purchase on hold. Build great products with us.</span>
+        </div>
+      </div>
+    </body></html>`;
+  const dom = new JSDOM(html, {
+    url: 'https://www.linkedin.com/jobs/search-results/?currentJobId=4400430326',
+    runScripts: 'dangerously',
+  });
+  const li = loadLi(dom);
+  const card = li.findJobListCardRoot(dom.window.document, '4400430326');
+  assert.ok(card);
+  assert.strictEqual(card.getAttribute('componentkey'), 'job-card-component-ref-4400430326');
+  const details = li.getCurrentDetails(dom.window.document, dom.window);
+  assert.strictEqual(details.externalId, '4400430326');
+  assert.strictEqual(details.title, 'Fullstack Engineer');
+  assert.strictEqual(details.location, 'United States (Remote)');
+  assert.ok(details.extractionDiagnostics.hasListCard);
+  assert.ok(details.extractionDiagnostics.hasDetailRoot);
+  assert.ok(details.extractionDiagnostics.detailLikelyForJob);
+  assert.strictEqual(details.salary, li.na);
+  assert.match(details.description, /Koalafi/);
+  const integrity = li.verifyCaptureIntegrity(details, dom.window);
+  assert.strictEqual(integrity.ok, true);
 });

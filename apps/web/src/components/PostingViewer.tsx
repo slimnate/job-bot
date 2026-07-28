@@ -14,6 +14,10 @@ import {
   APPLICATION_STATUS_VALUES,
   type ApplicationStatus,
 } from '@job-bot/shared';
+import {
+  discoveredAfterFromPreset,
+  type DiscoveredAtPreset,
+} from '../lib/time.js';
 
 type PostingSort = 'discoveredAtDesc' | 'rankedAtDesc' | 'postedAtDesc' | 'scoreDesc' | 'archivedAtDesc';
 type PostingRankStatus = 'all' | 'ranked' | 'unranked';
@@ -100,6 +104,8 @@ export function PostingViewer({
   const [applicationBusyPostingId, setApplicationBusyPostingId] = useState<string | null>(null);
   const [postingApplicationStatusFilter, setPostingApplicationStatusFilter] =
     useState<PostingApplicationStatusFilter>('any');
+  const [postingDiscoveredPreset, setPostingDiscoveredPreset] =
+    useState<DiscoveredAtPreset>('all');
   const [isClearing, setIsClearing] = useState(false);
   const [selectedPostingIds, setSelectedPostingIds] = useState<Set<string>>(new Set());
   const [scoreTargets, setScoreTargets] = useState<PostingTableRow[]>([]);
@@ -123,6 +129,7 @@ export function PostingViewer({
       rankStatus: postingRankStatus === 'all' ? undefined : postingRankStatus,
       archiveVisibility: postingArchiveVisibility,
       applicationStatusFilter: postingApplicationStatusFilter,
+      discoveredAfter: discoveredAfterFromPreset(postingDiscoveredPreset),
       pageSize: postingPageSize,
       scrapeRunId,
     }),
@@ -134,6 +141,7 @@ export function PostingViewer({
       postingRankStatus,
       postingArchiveVisibility,
       postingApplicationStatusFilter,
+      postingDiscoveredPreset,
       postingPageSize,
       scrapeRunId,
     ]
@@ -809,6 +817,19 @@ export function PostingViewer({
               min={0}
               max={100}
             />
+            <select
+              className='filters__select'
+              value={postingDiscoveredPreset}
+              onChange={(event) =>
+                setPostingDiscoveredPreset(event.target.value as DiscoveredAtPreset)
+              }
+              aria-label='Discovery date'
+            >
+              <option value='all'>All discovery dates</option>
+              <option value='today'>Today</option>
+              <option value='7d'>Last 7 days</option>
+              <option value='30d'>Last 30 days</option>
+            </select>
           </div>
           <div className='filters__row filters__row--search'>
             <input
