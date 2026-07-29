@@ -9,6 +9,7 @@ import {
 export const SETTINGS_SECTION_SLUG: Record<AppSettingSection, string> = {
   scheduler: 'scheduler',
   linkedin: 'linkedin',
+  indeed: 'indeed',
   remotive: 'remotive',
   ranking: 'ranking',
   http_openai: 'http-openai',

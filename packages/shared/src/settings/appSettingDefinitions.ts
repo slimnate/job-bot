@@ -12,6 +12,7 @@ export { APP_SETTING_KEYS } from './systemSettingDefaults.js';
 export type AppSettingSection =
   | 'scheduler'
   | 'linkedin'
+  | 'indeed'
   | 'remotive'
   | 'ranking'
   | 'http_openai'
@@ -38,6 +39,7 @@ export type AppSettingDefinition = {
 export const APP_SETTING_SECTION_ORDER: readonly AppSettingSection[] = [
   'scheduler',
   'linkedin',
+  'indeed',
   'remotive',
   'ranking',
   'http_openai',
@@ -49,6 +51,7 @@ export const APP_SETTING_SECTION_ORDER: readonly AppSettingSection[] = [
 export const APP_SETTING_SECTION_LABELS: Record<AppSettingSection, string> = {
   scheduler: 'Scheduler & queue',
   linkedin: 'LinkedIn scraping',
+  indeed: 'Indeed scraping',
   remotive: 'Remotive scraping',
   ranking: 'Ranking defaults',
   http_openai: 'HTTP / OpenAI (non-secret)',
@@ -63,6 +66,8 @@ export const APP_SETTING_SECTION_DESCRIPTIONS: Record<AppSettingSection, string>
     'Cron interval, queue concurrency, boot-time queue check, and whether the worker runs LLM ranking after each scrape.',
   linkedin:
     'Chrome/CDP toggles, headless mode, port, pagination limits, optional posting cap, and manual debug stepping.',
+  indeed:
+    'Indeed pagination limits, optional posting cap, and manual debug stepping (shares Chrome settings with LinkedIn).',
   remotive:
     'RSS fetch timeout and optional cap on postings collected per Remotive scrape run.',
   ranking:
@@ -105,7 +110,7 @@ export const APP_SETTING_DEFINITIONS: readonly AppSettingDefinition[] = [
     key: 'WORKER_QUEUE_CONCURRENCY',
     label: 'Queue concurrency',
     hint:
-      'Maximum scrape runs the worker may execute in parallel (default 2). LinkedIn runs are still serialized to one Chrome session even when concurrency is higher. Increase only if you run multiple non-Chrome sources at once. Takes effect on the next settings refresh (~30s). WORKER_QUEUE_CONCURRENCY in the environment overrides this field.',
+      'Maximum scrape runs the worker may execute in parallel (default 2). LinkedIn and Indeed runs are still serialized to one Chrome session even when concurrency is higher. Increase only if you run multiple non-Chrome sources at once. Takes effect on the next settings refresh (~30s). WORKER_QUEUE_CONCURRENCY in the environment overrides this field.',
     type: 'number',
     section: 'scheduler',
     min: 1,
@@ -123,7 +128,7 @@ export const APP_SETTING_DEFINITIONS: readonly AppSettingDefinition[] = [
     key: 'WORKER_USE_CHROME',
     label: 'Use Chrome for scraping',
     hint:
-      'Required for LinkedIn scraping. When enabled, the worker uses Chrome with remote debugging (CDP). Chrome is not started at worker boot; the first LinkedIn scrape spawns or attaches Chrome. If Chrome exits, the next LinkedIn run reconnects or respawns. WORKER_USE_CHROME=1 in the environment overrides this toggle.',
+      'Required for LinkedIn and Indeed scraping. When enabled, the worker uses Chrome with remote debugging (CDP). Chrome is not started at worker boot; the first Chrome-based scrape spawns or attaches Chrome. If Chrome exits, the next run reconnects or respawns. WORKER_USE_CHROME=1 in the environment overrides this toggle.',
     type: 'boolean',
     section: 'linkedin',
   }),
@@ -131,15 +136,15 @@ export const APP_SETTING_DEFINITIONS: readonly AppSettingDefinition[] = [
     key: 'WORKER_CHROME_HEADLESS',
     label: 'Chrome headless mode',
     hint:
-      'When enabled (default), Chrome runs without a visible window. Set to off (false) to see the browser—recommended while signing in to LinkedIn or debugging UI flows. Only applies when the worker manages Chrome (not when attaching to an external instance via WORKER_MANAGE_CHROME=0 in env). WORKER_CHROME_HEADLESS=0 overrides a saved “on” value.',
+      'When enabled (default), Chrome runs without a visible window. Set to off (false) to see the browser—recommended while signing in to LinkedIn/Indeed or clearing Cloudflare. Only applies when the worker manages Chrome (not when attaching to an external instance via WORKER_MANAGE_CHROME=0 in env). WORKER_CHROME_HEADLESS=0 overrides a saved “on” value.',
     type: 'boolean',
     section: 'linkedin',
   }),
   settingDef({
     key: 'WORKER_AUTO_CLEANUP_CHROME',
-    label: 'Close Chrome after LinkedIn runs',
+    label: 'Close Chrome after LinkedIn/Indeed runs',
     hint:
-      'When enabled (default), the worker stops the Chrome process after each LinkedIn scrape (cookies and login stay on disk in the Chrome profile). Set to off to keep the browser process running between runs while debugging. WORKER_AUTO_CLEANUP_CHROME=0 in .env.local overrides a saved “on” value.',
+      'When enabled (default), the worker stops the Chrome process after each LinkedIn or Indeed scrape (cookies and login stay on disk in the Chrome profile). Set to off to keep the browser process running between runs while debugging. WORKER_AUTO_CLEANUP_CHROME=0 in .env.local overrides a saved “on” value.',
     type: 'boolean',
     section: 'linkedin',
   }),
@@ -147,7 +152,7 @@ export const APP_SETTING_DEFINITIONS: readonly AppSettingDefinition[] = [
     key: 'WORKER_CHROME_USER_DATA_DIR',
     label: 'Chrome profile directory',
     hint:
-      'Directory for Chrome user data (cookies, LinkedIn session). Empty uses ~/.config/job-bot/chrome-profile, or chrome-profile-<WORKER_ID> when WORKER_ID is not default. Relative paths are under apps/worker. Contains session secrets—do not share. Delete the folder to force a fresh login. WORKER_CHROME_USER_DATA_DIR in env overrides this field.',
+      'Directory for Chrome user data (cookies, LinkedIn/Indeed session). Empty uses ~/.config/job-bot/chrome-profile, or chrome-profile-<WORKER_ID> when WORKER_ID is not default. Relative paths are under apps/worker. Contains session secrets—do not share. Delete the folder to force a fresh login. WORKER_CHROME_USER_DATA_DIR in env overrides this field.',
     type: 'string',
     section: 'linkedin',
     optional: true,
@@ -189,6 +194,39 @@ export const APP_SETTING_DEFINITIONS: readonly AppSettingDefinition[] = [
       'Controls manual Continue checkpoints during LinkedIn scrapes only. none: no stepping (default). coarse: pauses at major phases and before pagination. fine: also pauses after each job with a short preview. The scrape top bar (Pause, Finish & rank, etc.) is always shown once the jobs shell is ready. Shell exports of WORKER_LINKEDIN_DEBUG_STEPS override .env.local for that key. Env overrides this select.',
     type: 'enum',
     section: 'linkedin',
+    enumOptions: [
+      { value: 'none', label: 'None' },
+      { value: 'coarse', label: 'Coarse' },
+      { value: 'fine', label: 'Fine' },
+    ],
+  }),
+  settingDef({
+    key: 'WORKER_INDEED_PAGES',
+    label: 'Indeed results pages',
+    hint:
+      'How many Indeed search result pages (pagination “Next”) to scrape per run. Minimum 1, maximum 10; default 3. Values above 10 are clamped with a worker warning. Applies to the next Indeed scrape after settings refresh. WORKER_INDEED_PAGES in env overrides this field.',
+    type: 'number',
+    section: 'indeed',
+    min: 1,
+    max: 10,
+  }),
+  settingDef({
+    key: 'WORKER_INDEED_MAX_POSTINGS',
+    label: 'Max postings per Indeed run',
+    hint:
+      'Optional cap on total Indeed postings collected in one run. Leave empty for unlimited. When set, the scraper and live upserts stop at this count. Must be a positive integer; invalid env values are ignored with a warning. WORKER_INDEED_MAX_POSTINGS in env overrides a saved value.',
+    type: 'number',
+    section: 'indeed',
+    min: 1,
+    optional: true,
+  }),
+  settingDef({
+    key: 'WORKER_INDEED_DEBUG_STEPS',
+    label: 'Indeed manual debug stepping',
+    hint:
+      'Controls manual Continue checkpoints during Indeed scrapes only. none: no stepping (default). coarse: pauses at major phases and before pagination. fine: also pauses after each job with a short preview. The scrape top bar is always shown once the jobs SERP is ready. Env overrides this select.',
+    type: 'enum',
+    section: 'indeed',
     enumOptions: [
       { value: 'none', label: 'None' },
       { value: 'coarse', label: 'Coarse' },

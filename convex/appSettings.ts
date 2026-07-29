@@ -218,6 +218,7 @@ export const getForUi = query({
         { key: 'CONVEX_URL / VITE_CONVEX_URL', where: '.env.local (required to connect)' },
         { key: 'OPENAI_API_KEY', where: 'Convex dashboard env or .env.local' },
         { key: 'LINKEDIN_USER / LINKEDIN_PASS', where: '.env.local on the worker host' },
+        { key: 'INDEED_USER / INDEED_PASS', where: '.env.local on the worker host' },
         { key: 'CHROME_PATH', where: '.env.local (machine-specific Chrome binary)' },
         { key: 'WORKER_HTTP_TRIGGER_PORT', where: '.env.local (local worker HTTP port)' },
         { key: 'WORKER_ID', where: '.env.local (multi-worker identity)' },

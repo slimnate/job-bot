@@ -6,6 +6,7 @@ import {
 import { v } from 'convex/values';
 
 export const LINKEDIN_SOURCE = 'linkedin';
+export const INDEED_SOURCE = 'indeed';
 export const REMOTIVE_SOURCE = 'remotive';
 export const GREENHOUSE_SOURCE = 'greenhouse';
 
@@ -21,6 +22,24 @@ export const sourceDefinitions = {
     displayName: 'LinkedIn',
     /** Optional `search` (empty → preferences hub); optional `location` only when `search` is set. */
     acceptedCriteriaFields: ['search', 'location'],
+  },
+  indeed: {
+    displayName: 'Indeed',
+    /** Required `search` (Indeed `q`); optional `location` (Indeed `l`). */
+    acceptedCriteriaFields: ['search', 'location'],
+    criteriaFieldMeta: {
+      search: {
+        label: 'Search',
+        hint: 'Job title, keywords, or company (required). Maps to Indeed q=.',
+        required: true,
+        placeholder: 'technical support',
+      },
+      location: {
+        label: 'Location',
+        hint: 'City, state, zip, or "remote" (optional). Maps to Indeed l=.',
+        placeholder: 'remote',
+      },
+    } satisfies Record<string, CriteriaFieldMeta>,
   },
   remotive: {
     displayName: 'Remotive',
@@ -117,6 +136,12 @@ export function normalizeSourceCriteria(
 
   if (normalizedSource === 'linkedin' && next.location && !next.search) {
     delete next.location;
+  }
+
+  if (normalizedSource === 'indeed') {
+    if (!next.search) {
+      throw new Error('Indeed scrape requires a non-empty search criteria field.');
+    }
   }
 
   if (normalizedSource === 'remotive' && typeof sourceCriteria?.categories === 'string') {

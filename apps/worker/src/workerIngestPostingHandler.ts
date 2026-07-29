@@ -102,9 +102,9 @@ export function deriveSourceAndExternalId(url: string): { source: string; extern
   if (linkedInCurrent?.[1]) {
     return { source: 'linkedin', externalId: linkedInCurrent[1] };
   }
-  const indeedJk = url.match(/[?&]jk=([a-f0-9]+)/i);
+  const indeedJk = url.match(/[?&](?:jk|vjk)=([a-f0-9]+)/i);
   if (indeedJk?.[1]) {
-    return { source: 'indeed', externalId: indeedJk[1] };
+    return { source: 'indeed', externalId: indeedJk[1].toLowerCase() };
   }
   const remotiveJob = url.match(/remotive\.com\/remote\/jobs\/[^/]+\/[^/]+-(\d+)/i);
   if (remotiveJob?.[1]) {

@@ -9,6 +9,7 @@ For architecture, APIs, environment reference, and contributor notes, see [DEVEL
 - Node.js and npm (monorepo workspaces)
 - A Convex project (`npx convex dev`)
 - **LinkedIn scraping:** Chrome/Chromium and a signed-in session (visible browser recommended for first setup)
+- **Indeed scraping:** same Chrome session; Cloudflare/login often needs a headed window (optional `INDEED_USER` / `INDEED_PASS`)
 - **OpenAI scoring / Ask / Cover letter (HTTP path):** `OPENAI_API_KEY` on your Convex deployment
 - **Cursor scoring / Ask / Cover letter (CLI path):** `cursor-agent` on the machine running the worker
 
@@ -43,7 +44,7 @@ For architecture, APIs, environment reference, and contributor notes, see [DEVEL
    npm run dev:all
    ```
 
-   This builds shared packages, runs Convex, the web app, and the worker. The worker leg sets `WORKER_HTTP_TRIGGER_PORT=3999`, `WORKER_USE_CHROME=1`, and `WORKER_CHROME_HEADLESS=0` so LinkedIn and local triggers work without extra env. Chrome still starts on the **first LinkedIn scrape**, not at worker boot.
+   This builds shared packages, runs Convex, the web app, and the worker. The worker leg sets `WORKER_HTTP_TRIGGER_PORT=3999`, `WORKER_USE_CHROME=1`, and `WORKER_CHROME_HEADLESS=0` so LinkedIn/Indeed and local triggers work without extra env. Chrome still starts on the **first LinkedIn or Indeed scrape**, not at worker boot.
 
 5. **Open the app** — [http://localhost:5173](http://localhost:5173)
 
@@ -58,6 +59,7 @@ Most behavior is tuned here (stored in Convex `app_settings`). Sections:
 - **Overview** — `/settings/overview`
 - **Scheduler & queue** — `/settings/scheduler`
 - **LinkedIn scraping** — `/settings/linkedin`
+- **Indeed scraping** — `/settings/indeed`
 - **Remotive scraping** — `/settings/remotive`
 - **Ranking defaults** — `/settings/ranking`
 - **HTTP / OpenAI** — `/settings/http-openai`
@@ -73,6 +75,7 @@ When a variable is set to a **non-empty** value in `.env.local` or your shell, i
 |----------|---------|
 | `OPENAI_API_KEY` | Convex HTTP Score / Ask / Cover letter |
 | `LINKEDIN_USER` / `LINKEDIN_PASS` | Optional one-shot LinkedIn login on the worker host (never stored in Convex) |
+| `INDEED_USER` / `INDEED_PASS` | Optional one-shot Indeed login on the worker host (never stored in Convex; helps with Cloudflare) |
 | `CHROME_PATH` | Path to Chrome/Chromium |
 | `WORKER_HTTP_TRIGGER_PORT` | Local worker HTTP port (3999 in `dev:all`) |
 | `WORKER_ID` | Worker identity for scheduler status (default `default`) |
@@ -117,13 +120,14 @@ Same Postings UI scoped to jobs linked to that scrape run (from **Workers → Vi
 
 ### Sources (`/sources`)
 
-Enable/disable sources. **LinkedIn** and **Greenhouse** presets (create/edit/duplicate criteria). **Remotive** uses category checkboxes on the Workers queue (no presets).
+Enable/disable sources. **LinkedIn**, **Indeed**, and **Greenhouse** presets (create/edit/duplicate criteria). **Remotive** uses category checkboxes on the Workers queue (no presets).
 
 ### Supported scrape sources
 
 | Source | How criteria work |
 |--------|-------------------|
 | **LinkedIn** | Optional search; optional location only with search; Chrome sign-in required |
+| **Indeed** | Required search; optional location; **must sign in** for profile results (headed Chrome; optional `INDEED_USER` / `INDEED_PASS`) |
 | **Remotive** | Public RSS; optional category slugs ([category list](https://remotive.com/remote-jobs/rss-feed)) — honor [RSS terms](https://remotive.com/remote-jobs/rss-feed) (link back, credit Remotive) |
 | **Greenhouse** | Required board token per run; optional keyword/department/office filters |
 
@@ -137,6 +141,13 @@ Enable/disable sources. **LinkedIn** and **Greenhouse** presets (create/edit/dup
 4. Complete CAPTCHA or security checks in the browser if prompted.
 5. Later runs reuse the profile under `~/.config/job-bot/chrome-profile` (or `chrome-profile-<WORKER_ID>`).
 
+### First-time Indeed
+
+1. Use the same Chrome settings as LinkedIn (shared profile and CDP session; headless off).
+2. Optionally set `INDEED_USER` / `INDEED_PASS` in `.env.local` for one-shot login.
+3. Queue an Indeed run from **Workers** with a non-empty **search** (and optional location such as `remote`).
+4. The worker opens Indeed auth if you are not signed in — complete Cloudflare / login in the Chrome window (required for profile-personalized results).
+5. Tune pagination under Settings → Indeed (`WORKER_INDEED_PAGES`).
 ### Evaluator → scrape → review
 
 1. Create an **Active** evaluator with resume and ranking prompt.

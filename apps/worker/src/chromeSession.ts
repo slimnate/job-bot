@@ -22,7 +22,7 @@ export type WorkerChromeSessionOptions = {
   /** When true (default), spawn Chrome. When false, connect to an existing DevTools port. */
   manageChrome: boolean;
   /**
-   * When true (default), close/detach Chrome after each LinkedIn scrape run.
+   * When true (default), close/detach Chrome after each LinkedIn/Indeed scrape run.
    * Disable for local debugging sessions where you want to keep the browser instance alive.
    */
   autoCleanupAfterLinkedInScrape: boolean;
@@ -332,7 +332,7 @@ let sharedSession: WorkerChromeSession | null = null;
 
 /**
  * Registers a shared Chrome session when `WORKER_USE_CHROME=1`, without spawning Chrome yet.
- * Chrome starts on the first LinkedIn scrape via `ensureWorkerChromeForLinkedIn` → `ensureReadyForScrape`.
+ * Chrome starts on the first LinkedIn/Indeed scrape via `ensureWorkerChromeForScrape` → `ensureReadyForScrape`.
  */
 export async function initWorkerChromeFromEnv(env: NodeJS.ProcessEnv): Promise<WorkerChromeSession | null> {
   const options = loadWorkerChromeSessionOptionsFromEnv(env);
@@ -353,16 +353,22 @@ export function getWorkerChromeDriver(): ChromeDriver | null {
 }
 
 /** No-op if Chrome is disabled or no session; otherwise reconnects CDP / respawns Chrome if needed. */
-export async function ensureWorkerChromeForLinkedIn(): Promise<void> {
+export async function ensureWorkerChromeForScrape(): Promise<void> {
   await sharedSession?.ensureReadyForScrape();
 }
 
+/** @deprecated Use {@link ensureWorkerChromeForScrape}. */
+export const ensureWorkerChromeForLinkedIn = ensureWorkerChromeForScrape;
+
 /**
- * Per-run teardown for LinkedIn scrapes. Safe to call even if Chrome is disabled.
+ * Per-run teardown for LinkedIn/Indeed scrapes. Safe to call even if Chrome is disabled.
  */
-export async function closeWorkerChromeAfterLinkedInScrape(): Promise<void> {
+export async function closeWorkerChromeAfterScrape(): Promise<void> {
   await sharedSession?.closeAfterLinkedInScrape();
 }
+
+/** @deprecated Use {@link closeWorkerChromeAfterScrape}. */
+export const closeWorkerChromeAfterLinkedInScrape = closeWorkerChromeAfterScrape;
 
 /** Stops managed Chrome and clears the shared session (worker shutdown only). */
 export async function shutdownWorkerChromeSession(): Promise<void> {

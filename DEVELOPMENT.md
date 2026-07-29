@@ -81,6 +81,7 @@ Regenerated from module exports (see [`convex/_generated/api.d.ts`](convex/_gene
 ### Evaluators
 
 - `api.evaluators.get`, `getById`, `list`, `listActive`, `create`, `upsert`, `remove`, `migrateLegacyCriteriaById`
+- Personas are Convex `job_evaluators` rows (e.g. **Frontend Dev**, **Support**), each with its own `rankingPrompt` and `resumeMarkdown`. Ranking still uses the shared seven dimension keys (`technicalFit`, `levelRealism`, …) from `packages/shared/src/ranking/rankingDimensions.ts`; prompts change the anchors, not the schema. Checked-in drafts: `ranking-prompt.md` (Frontend Dev), `ranking-prompt-support.md` (Support). Source defaults and `WORKER_DEFAULT_EVALUATOR_ID` stay Frontend Dev unless you select Support per run or manual Score.
 
 ### Sources & presets
 
@@ -162,6 +163,7 @@ Filters: `archiveVisibility` (`active` \| `archived` \| `good` \| `bad`), `appli
 | `CONVEX_URL` | Worker, scripts |
 | `OPENAI_API_KEY` | Convex actions (HTTP Score / Ask / Cover letter) and worker HTTP ranking |
 | `LINKEDIN_USER` / `LINKEDIN_PASS` | Worker LinkedIn auto-login (optional) |
+| `INDEED_USER` / `INDEED_PASS` | Worker Indeed auto-login (optional; helps with Cloudflare) |
 | `CHROME_PATH` | Worker Chrome binary |
 | `WORKER_HTTP_TRIGGER_PORT` | Worker local HTTP (e.g. `3999` in `dev:all`) |
 | `WORKER_ID` | `worker_scheduler_status` identity (default `default`) |
@@ -185,11 +187,12 @@ All keys in `SYSTEM_SETTING_DEFAULTS` are editable under `/settings` with in-app
 | `WORKER_CRON_INTERVAL_MINUTES` | `15` |
 | `WORKER_QUEUE_CONCURRENCY` | `2` |
 | `WORKER_LINKEDIN_PAGES` | `3` |
+| `WORKER_INDEED_PAGES` | `3` |
 | `VITE_WORKER_TRIGGER_URL` | `http://127.0.0.1:3999/trigger` |
 
 `LLM_QA_PROVIDER` / `LLM_QA_MODEL` default from ranking settings when empty.
 
-Additional worker-only env vars documented in Settings hints include `WORKER_LINKEDIN_DEBUG_STEPS` (`none` \| `coarse` \| `fine`), `LLM_RANKING_CURSOR_*`, and legacy `LLM_RANKING_CURSOR_FILE_EXTRA_TIMEOUT_MS` (mapped to `LLM_RANKING_CURSOR_EXTRA_TIMEOUT_MS` on seed).
+Additional worker-only env vars documented in Settings hints include `WORKER_LINKEDIN_DEBUG_STEPS` / `WORKER_INDEED_DEBUG_STEPS` (`none` \| `coarse` \| `fine`), `LLM_RANKING_CURSOR_*`, and legacy `LLM_RANKING_CURSOR_FILE_EXTRA_TIMEOUT_MS` (mapped to `LLM_RANKING_CURSOR_EXTRA_TIMEOUT_MS` on seed).
 
 ## Worker local HTTP (dev)
 
@@ -237,6 +240,29 @@ Bound to `127.0.0.1` when `WORKER_HTTP_TRIGGER_PORT` is set. Unauthenticated; CO
 - List click targets: SDUI `SearchResultsMainContent` cards with UUID or `job-card-component-ref-{id}` keys
   (plus dismiss button); legacy `job-card-container` still supported.
 - Regression tests: `npm run test:worker` (worker package uses `jsdom`).
+
+## Indeed scraping (implementation)
+
+- Implementation: `apps/worker/src/sources/indeedJobs.ts` (CDP), mirrors the LinkedIn layered module layout.
+- Shares the same Chrome/CDP session and exclusive lock as LinkedIn (`withChromeScrapeExclusive`).
+- Criteria: **required** `search` (`q`), optional `location` (`l`). Navigates to a constructed
+  `https://www.indeed.com/jobs?q=...&l=...` URL after session ready (no preferences-hub path).
+- Auth: **requires a signed-in session** before search (Account menu / Sign out / `PPID` cookie).
+  Optional `INDEED_USER` / `INDEED_PASS` one-shot form submit; otherwise opens
+  `secure.indeed.com/auth` and waits for manual login. Cloudflare often needs headed Chrome
+  (`WORKER_CHROME_HEADLESS=0`) and a persistent profile.
+- Selectors (see `ex/indeed-jobs.html`): list `#mosaic-provider-jobcards a.jcs-JobTitle[data-jk]`;
+  detail `#jobsearch-ViewjobPaneWrapper` / `#jobDescriptionText`; pagination
+  `a[data-testid="pagination-page-next"]`.
+- Canonical id/url: `jk` hex → `https://www.indeed.com/viewjob?jk={jk}`.
+- Modules: `indeedScrapeInpage.js`, `indeedScrapeClickTargets.js`, `indeedScrapeBundle.ts`,
+  `indeedSearchCriteria.ts`, `indeedDebugSteps.ts`.
+- Settings section `/settings/indeed`: `WORKER_INDEED_PAGES`, `WORKER_INDEED_MAX_POSTINGS`,
+  `WORKER_INDEED_DEBUG_STEPS` (Chrome toggles remain under LinkedIn settings).
+- The **job-capture** extension also vendors `indeedScrapeInpage.js` /
+  `indeedScrapeClickTargets.js` and needs `https://www.indeed.com/*` host permission.
+- Regression tests: `indeedScrapeInpage.test.js`, `indeedScrapeBundle.test.js`,
+  `indeedSearchCriteria.test.js` (fixture `ex/indeed-jobs.html`).
 
 ## Migrations & one-time commands
 
