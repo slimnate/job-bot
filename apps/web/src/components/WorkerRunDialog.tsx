@@ -34,10 +34,12 @@ function formatSourceDefaultEvaluatorLabel(
  * - `null`: creating a new run/schedule
  * - `schedule`: editing an existing recurring `worker_schedules` row
  * - `run`: editing an existing queued one-time `scrape_runs` row
+ * - `preset`: editing an existing `run_presets` quick-run row
  */
 export type WorkerRunDialogTarget =
   | { type: 'schedule'; row: Doc<'worker_schedules'> }
   | { type: 'run'; row: Doc<'scrape_runs'> }
+  | { type: 'preset'; row: Doc<'run_presets'> }
   | null;
 
 type RunMode = 'once' | 'recurring';
@@ -65,8 +67,11 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
   const createRun = useMutation(api.schedules.create);
   const updateSchedule = useMutation(api.schedules.update);
   const updateQueued = useMutation(api.runs.updateQueued);
+  const createRunPreset = useMutation(api.runPresets.create);
+  const updateRunPreset = useMutation(api.runPresets.update);
 
   const [mode, setMode] = useState<RunMode>('once');
+  const [quickRunName, setQuickRunName] = useState('');
   const [source, setSource] = useState('linkedin');
   const [evaluatorId, setEvaluatorId] = useState('');
   const [sourcePresetId, setSourcePresetId] = useState('');
@@ -123,6 +128,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
     if (target?.type === 'schedule') {
       const row = target.row;
       setMode('recurring');
+      setQuickRunName('');
       setSource(row.source);
       setEvaluatorId(row.evaluatorId ?? '');
       setSourcePresetId(row.sourcePresetId ?? '');
@@ -143,6 +149,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
     if (target?.type === 'run') {
       const row = target.row;
       setMode('once');
+      setQuickRunName('');
       setSource(row.source);
       setEvaluatorId(row.evaluatorId ?? '');
       setSourcePresetId('');
@@ -151,8 +158,21 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
       return;
     }
 
+    if (target?.type === 'preset') {
+      const row = target.row;
+      setMode('once');
+      setQuickRunName(row.name);
+      setSource(row.source);
+      setEvaluatorId(row.evaluatorId ?? '');
+      setSourcePresetId('');
+      setSourceCriteria(shapeCriteria(row.source, row.sourceCriteria));
+      setEnableRanking(row.enableRanking);
+      return;
+    }
+
     // Fresh create.
     setMode('once');
+    setQuickRunName('');
     setSource('linkedin');
     setEvaluatorId('');
     setSourcePresetId('');
@@ -194,11 +214,41 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
       ? { kind: 'daily' as const, timeOfDay, timezone }
       : { kind: 'interval' as const, intervalHours: Number(intervalHours) };
 
+  const onSaveAsQuickRun = async () => {
+    setIsSaving(true);
+    setError('');
+    try {
+      await createRunPreset({
+        name: quickRunName,
+        source,
+        sourceCriteria,
+        evaluatorId: evaluatorId ? (evaluatorId as Id<'job_evaluators'>) : undefined,
+        enableRanking,
+      });
+      onSaved('Quick run saved.');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Save failed.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const onSubmit = async () => {
     setIsSaving(true);
     setError('');
     try {
-      if (target?.type === 'run') {
+      if (target?.type === 'preset') {
+        await updateRunPreset({
+          id: target.row._id,
+          name: quickRunName,
+          source,
+          sourceCriteria,
+          evaluatorId: evaluatorId ? (evaluatorId as Id<'job_evaluators'>) : null,
+          enableRanking,
+        });
+        onSaved('Quick run updated.');
+      } else if (target?.type === 'run') {
         await updateQueued({
           runId: target.row._id,
           source,
@@ -258,15 +308,19 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
       ? 'Edit schedule'
       : target?.type === 'run'
         ? 'Edit queued run'
-        : 'Add run';
+        : target?.type === 'preset'
+          ? 'Edit quick run'
+          : 'Add run';
 
   const submitLabel = isSaving
     ? 'Saving…'
-    : isEditing
-      ? 'Save'
-      : mode === 'once'
-        ? 'Queue run'
-        : 'Create schedule';
+    : target?.type === 'preset'
+      ? 'Save quick run'
+      : isEditing
+        ? 'Save'
+        : mode === 'once'
+          ? 'Queue run'
+          : 'Create schedule';
 
   return (
     <div className='queue-add-section worker-run-form inline-form-card'>
@@ -320,6 +374,20 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
           </div>
         ) : null}
       </div>
+
+      {(mode === 'once' || target?.type === 'preset') ? (
+        <div className='queue-add-row'>
+          <label>
+            Quick run name (for save as quick run)
+            <input
+              type='text'
+              value={quickRunName}
+              onChange={(event) => setQuickRunName(event.target.value)}
+              placeholder='e.g. Frontend Remote'
+            />
+          </label>
+        </div>
+      ) : null}
 
       <div className='queue-add-row'>
         <label>
@@ -405,6 +473,16 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
         <button type='button' onClick={() => void onSubmit()} disabled={isSaving}>
           {submitLabel}
         </button>
+        {mode === 'once' && !isEditing ? (
+          <button
+            type='button'
+            onClick={() => void onSaveAsQuickRun()}
+            disabled={isSaving || !quickRunName.trim()}
+            title={!quickRunName.trim() ? 'Enter a quick run name first' : undefined}
+          >
+            Save as quick run
+          </button>
+        ) : null}
         <button type='button' onClick={onClose} disabled={isSaving}>
           Cancel
         </button>

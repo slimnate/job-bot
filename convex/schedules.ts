@@ -4,6 +4,7 @@ import { internal } from './_generated/api.js';
 import { internalAction, internalMutation, mutation, query } from './_generated/server.js';
 import { computeNextRunAt } from '@job-bot/shared';
 import { normalizeSourceCriteria, sourceDefinitions, sourceKeyValidator } from './sourceContract.js';
+import { ensureEvaluatorIsActive } from './runConfig.js';
 
 import type { Id } from './_generated/dataModel.js';
 import type { MutationCtx } from './_generated/server.js';
@@ -71,22 +72,6 @@ async function resolveCriteria(
     fromPreset = preset.sourceCriteria;
   }
   return normalizeSourceCriteria(args.source, { ...fromPreset, ...args.sourceCriteria });
-}
-
-async function ensureEvaluatorIsActive(
-  ctx: MutationCtx,
-  evaluatorId: Id<'job_evaluators'> | undefined
-): Promise<void> {
-  if (!evaluatorId) {
-    return;
-  }
-  const evaluator = await ctx.db.get(evaluatorId);
-  if (!evaluator) {
-    throw new Error('Evaluator not found.');
-  }
-  if (!evaluator.isActive) {
-    throw new Error('That evaluator is not available for worker runs (turn on Active on the Evaluators page).');
-  }
 }
 
 export const list = query({

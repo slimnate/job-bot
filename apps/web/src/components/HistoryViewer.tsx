@@ -7,6 +7,7 @@ import type { Doc, Id } from '../../../../convex/_generated/dataModel.js';
 import { formatHumanizedTime } from '../lib/time';
 import { formatRunLabel } from '../lib/formatSourceCriteria';
 import { formatRunStatusLabel, isRunInProgress, runStatusBadgeClass } from '../lib/formatRunStatus';
+import { QuickRunPanel } from './QuickRunPanel';
 import { WorkerQueuePanel } from './WorkerQueuePanel';
 import { WorkerSchedulerPanel } from './WorkerSchedulerPanel';
 
@@ -363,6 +364,7 @@ export function HistoryViewer() {
   return (
     <>
       <WorkerSchedulerPanel />
+      <QuickRunPanel />
       <WorkerQueuePanel />
       <section className='panel'>
         <div className='panel-heading'>

@@ -114,6 +114,7 @@ Same Postings UI scoped to jobs linked to that scrape run (from **Workers → Vi
 ### Workers (`/workers`)
 
 - **Scheduler** panel (live status from Convex; stale if no heartbeat for 90s)
+- **Quick runs:** one-click chips that queue a saved run config; create via **Add run → Save as quick run**
 - **Add run:** one-time (queued immediately, no saved schedule) or recurring (saved schedule + cron)
 - Queue/history: status colors, **View Jobs**, logs, stop, delete
 - Legacy URLs `/history` redirect here

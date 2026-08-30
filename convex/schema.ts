@@ -2,7 +2,7 @@ import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { dimensionScoresPartialValidator } from './rankingValidators.js';
 
-export const schemaVersion = 'posting_cover_letter_revised_from';
+export const schemaVersion = 'run_presets_quick_run';
 
 export default defineSchema({
   job_evaluators: defineTable({
@@ -241,6 +241,23 @@ export default defineSchema({
   })
     .index('by_source_and_updated_at', ['source', 'updatedAt'])
     .index('by_source_and_name', ['source', 'name']),
+
+  /**
+   * A saved one-time run configuration that can be queued with one click from
+   * the Workers page. Criteria are stored already normalized (no
+   * `source_presets` reference) so quick runs survive preset deletion.
+   */
+  run_presets: defineTable({
+    name: v.string(),
+    source: v.string(),
+    sourceCriteria: v.optional(v.record(v.string(), v.string())),
+    evaluatorId: v.optional(v.id('job_evaluators')),
+    enableRanking: v.boolean(),
+    lastRunAt: v.optional(v.number()),
+    lastRunId: v.optional(v.id('scrape_runs')),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index('by_updated_at', ['updatedAt']),
 
   /**
    * User-defined recurring schedules that enqueue scrape runs in Convex.

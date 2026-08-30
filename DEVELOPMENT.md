@@ -33,7 +33,7 @@ sequenceDiagram
 ```
 
 1. User configures evaluators, sources, and schedules in the web app.
-2. Runs enter `scrape_runs` via **Workers** (manual / one-time) or **recurring schedules** (`worker_schedules`, enqueued by Convex cron `schedules.tick` every minute).
+2. Runs enter `scrape_runs` via **Workers** (manual / one-time), **quick run presets** (`run_presets` via `runPresets.runNow`), or **recurring schedules** (`worker_schedules`, enqueued by Convex cron `schedules.tick` every minute).
 3. Worker dequeues with bounded concurrency; **LinkedIn runs are serialized** (one Chrome session).
 4. Worker scrapes (**linkedin**, **remotive**, **greenhouse** only — see `apps/worker/src/sourceAdapters.ts`).
 5. Worker upserts `job_postings` and links rows in `scrape_run_postings`.
@@ -51,6 +51,7 @@ Schema: [`convex/schema.ts`](convex/schema.ts). Key tables:
 | `job_evaluators` | Named profiles (`resumeMarkdown`, `rankingPrompt`, `isActive`, private `notes`) |
 | `job_sources` | Per-source enablement and optional `defaultEvaluatorId` |
 | `source_presets` | Reusable criteria per source |
+| `run_presets` | Saved one-time run configs (source + criteria + evaluator + ranking) for one-click queueing |
 | `worker_schedules` | Recurring runs (daily or interval hours); UI label derived from source + criteria + cadence |
 | `scrape_runs` | Run lifecycle, `sourceCriteria`, optional `scheduleId`, ranking batch fields |
 | `scrape_run_postings` | Join run ↔ posting (source of truth for `/postings/:runId`) |
@@ -91,6 +92,10 @@ Regenerated from module exports (see [`convex/_generated/api.d.ts`](convex/_gene
 ### Schedules
 
 - `api.schedules.list`, `get`, `create`, `update`, `setEnabled`, `remove`, `runNow`
+
+### Quick runs
+
+- `api.runPresets.list`, `create`, `update`, `remove`, `runNow`
 
 ### Runs & logs
 
