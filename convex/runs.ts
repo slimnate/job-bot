@@ -3,6 +3,7 @@ import { api } from './_generated/api.js';
 import { v } from 'convex/values';
 import { deleteScrapeRunPostingsForRun } from './scrapeRunPostingsHelpers.js';
 import { normalizeSourceCriteria, sourceDefinitions, sourceKeyValidator } from './sourceContract.js';
+import { postingTypeValidator } from './postingTypeValidators.js';
 
 import type { Doc, Id } from './_generated/dataModel.js';
 import type { MutationCtx } from './_generated/server.js';
@@ -69,6 +70,7 @@ async function insertQueuedRun(
     scheduleId?: Id<'worker_schedules'>;
     triggeredBy: TriggeredBy;
     enableRanking?: boolean;
+    postingType?: 'developer' | 'support';
     now: number;
   }
 ): Promise<Id<'scrape_runs'>> {
@@ -94,6 +96,7 @@ async function insertQueuedRun(
     enableRanking: args.enableRanking,
     source,
     sourceCriteria: Object.keys(normalizedCriteria).length > 0 ? normalizedCriteria : undefined,
+    postingType: args.postingType,
     status: 'queued',
     startedAt: args.now,
     createdAt: args.now,
@@ -137,6 +140,7 @@ export const trigger = mutation({
     evaluatorId: v.optional(v.id('job_evaluators')),
     source: v.optional(sourceKeyValidator),
     sourceCriteria: v.optional(v.record(v.string(), v.union(v.string(), v.null()))),
+    postingType: v.optional(postingTypeValidator),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -153,6 +157,7 @@ export const trigger = mutation({
         sourceCriteria: args.sourceCriteria,
         evaluatorId: evaluatorForRun?._id,
         triggeredBy: 'manual',
+        postingType: args.postingType,
         now,
       });
       runIds.push(runId);
@@ -177,6 +182,7 @@ export const triggerFromSchedule = internalMutation({
     source: sourceKeyValidator,
     sourceCriteria: v.optional(v.record(v.string(), v.union(v.string(), v.null()))),
     enableRanking: v.boolean(),
+    postingType: v.optional(postingTypeValidator),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -187,6 +193,7 @@ export const triggerFromSchedule = internalMutation({
       scheduleId: args.scheduleId,
       triggeredBy: 'schedule',
       enableRanking: args.enableRanking,
+      postingType: args.postingType,
       now,
     });
     return { runId, source: args.source };
@@ -204,6 +211,7 @@ export const enqueueOneTime = internalMutation({
     source: sourceKeyValidator,
     sourceCriteria: v.optional(v.record(v.string(), v.union(v.string(), v.null()))),
     enableRanking: v.optional(v.boolean()),
+    postingType: postingTypeValidator,
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -213,6 +221,7 @@ export const enqueueOneTime = internalMutation({
       evaluatorId: args.evaluatorId,
       triggeredBy: 'manual',
       enableRanking: args.enableRanking,
+      postingType: args.postingType,
       now,
     });
     return { runId, source: args.source };
@@ -226,6 +235,7 @@ export const updateQueued = mutation({
     evaluatorId: v.optional(v.union(v.id('job_evaluators'), v.null())),
     sourceCriteria: v.optional(v.record(v.string(), v.union(v.string(), v.null()))),
     enableRanking: v.optional(v.boolean()),
+    postingType: v.optional(postingTypeValidator),
   },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.runId);
@@ -239,7 +249,8 @@ export const updateQueued = mutation({
       args.source === undefined &&
       args.evaluatorId === undefined &&
       args.sourceCriteria === undefined &&
-      args.enableRanking === undefined
+      args.enableRanking === undefined &&
+      args.postingType === undefined
     ) {
       return;
     }
@@ -250,11 +261,16 @@ export const updateQueued = mutation({
       evaluatorId?: typeof run.evaluatorId;
       sourceCriteria?: Record<string, string> | undefined;
       enableRanking?: boolean;
+      postingType?: typeof run.postingType;
       updatedAt: number;
     } = { updatedAt: now };
 
     if (args.enableRanking !== undefined) {
       patch.enableRanking = args.enableRanking;
+    }
+
+    if (args.postingType !== undefined) {
+      patch.postingType = args.postingType;
     }
 
     if (args.source !== undefined) {

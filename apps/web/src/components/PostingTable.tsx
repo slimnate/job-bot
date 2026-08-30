@@ -13,6 +13,7 @@ import {
   APPLICATION_STATUS_LABELS,
   APPLICATION_STATUS_VALUES,
   formatApplicationStatusLabel,
+  formatPostingTypeLabel,
   type ApplicationStatus,
 } from '@job-bot/shared';
 import {
@@ -812,6 +813,11 @@ export function PostingTable({
                           className={`posting-item__meta-field ${applicationStatusBadgeClass(posting.applicationStatus)}`}
                         >
                           {formatApplicationStatusLabel(posting.applicationStatus)}
+                        </span>
+                      ) : null}
+                      {posting.postingType ? (
+                        <span className='posting-item__meta-field posting-item__meta-type'>
+                          {formatPostingTypeLabel(posting.postingType)}
                         </span>
                       ) : null}
                       <span className={`posting-item__meta-field posting-item__meta-score ${scoreColorClass}`}>

@@ -14,6 +14,7 @@
     "populate:ranking-catalog": "node --env-file=.env.local scripts/populate-ranking-llm-catalog.mjs",
     "backfill:ranking-dimensions": "npx convex run rankingMigrate:startBackfill",
     "backfill:postings-denorm": "npx convex run internal.postings.backfillLatestRankingDenorm",
+    "backfill:posting-type": "npx convex run internal.postings.backfillPostingType",
     "test:worker": "npm run test --workspace=@job-bot/worker"
   },
   "devDependencies": {

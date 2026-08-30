@@ -5,6 +5,7 @@ import { internalAction, internalMutation, mutation, query } from './_generated/
 import { computeNextRunAt } from '@job-bot/shared';
 import { normalizeSourceCriteria, sourceDefinitions, sourceKeyValidator } from './sourceContract.js';
 import { ensureEvaluatorIsActive } from './runConfig.js';
+import { postingTypeValidator } from './postingTypeValidators.js';
 
 import type { Id } from './_generated/dataModel.js';
 import type { MutationCtx } from './_generated/server.js';
@@ -104,6 +105,7 @@ export const create = mutation({
     sourceCriteria: sourceCriteriaInputValidator,
     evaluatorId: v.optional(v.id('job_evaluators')),
     enableRanking: v.boolean(),
+    postingType: postingTypeValidator,
     schedule: runScheduleValidator,
     isEnabled: v.optional(v.boolean()),
   },
@@ -128,6 +130,7 @@ export const create = mutation({
           sourceCriteria: normalizedCriteria,
           evaluatorId: args.evaluatorId,
           enableRanking: args.enableRanking,
+          postingType: args.postingType,
         }
       );
       await ctx.scheduler.runAfter(0, internal.schedules.wakeWorker, {});
@@ -145,6 +148,7 @@ export const create = mutation({
       sourceCriteria: Object.keys(normalizedCriteria).length > 0 ? normalizedCriteria : undefined,
       evaluatorId: args.evaluatorId,
       enableRanking: args.enableRanking,
+      postingType: args.postingType,
       schedule: args.schedule,
       nextRunAt,
       createdAt: now,
@@ -162,6 +166,7 @@ export const update = mutation({
     sourceCriteria: sourceCriteriaInputValidator,
     evaluatorId: v.optional(v.union(v.id('job_evaluators'), v.null())),
     enableRanking: v.boolean(),
+    postingType: postingTypeValidator,
     schedule: scheduleValidator,
     isEnabled: v.boolean(),
   },
@@ -191,6 +196,7 @@ export const update = mutation({
       sourceCriteria: Object.keys(normalizedCriteria).length > 0 ? normalizedCriteria : undefined,
       evaluatorId,
       enableRanking: args.enableRanking,
+      postingType: args.postingType,
       schedule: args.schedule,
       nextRunAt: existing.nextRunAt <= now ? computeNextRunAt(args.schedule, now) : existing.nextRunAt,
       updatedAt: now,
@@ -261,6 +267,7 @@ export const runNow = mutation({
       source: schedule.source,
       sourceCriteria,
       enableRanking: schedule.enableRanking,
+      postingType: schedule.postingType,
       }
     );
     const now = Date.now();
@@ -356,6 +363,7 @@ export const tick = internalMutation({
           source: schedule.source,
           sourceCriteria,
           enableRanking: schedule.enableRanking,
+          postingType: schedule.postingType,
         });
         enqueued += 1;
         await ctx.db.patch(schedule._id, {

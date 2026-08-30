@@ -11,13 +11,15 @@ import {
   toPostingListRow,
   type PostingListRow,
 } from './postingsListHelpers.js';
+import { postingTypeFilterValidator, postingTypeSortValidator } from './postingTypeValidators.js';
 
 const listSortValidator = v.union(
   v.literal('discoveredAtDesc'),
   v.literal('rankedAtDesc'),
   v.literal('postedAtDesc'),
   v.literal('scoreDesc'),
-  v.literal('archivedAtDesc')
+  v.literal('archivedAtDesc'),
+  postingTypeSortValidator
 );
 
 const archiveVisibilityValidator = v.union(
@@ -47,7 +49,9 @@ type ListSort =
   | 'rankedAtDesc'
   | 'postedAtDesc'
   | 'scoreDesc'
-  | 'archivedAtDesc';
+  | 'archivedAtDesc'
+  | 'typeAsc'
+  | 'typeDesc';
 
 type ArchiveVisibility = 'active' | 'archived' | 'good' | 'bad';
 
@@ -61,6 +65,10 @@ type ApplicationStatus =
 
 type ApplicationStatusFilter = 'any' | 'unset' | ApplicationStatus;
 
+type PostingType = 'developer' | 'support';
+
+type PostingTypeFilter = 'any' | 'unset' | PostingType;
+
 type ListFilterArgs = {
   query?: string;
   source?: string;
@@ -70,6 +78,7 @@ type ListFilterArgs = {
   rankStatus?: 'ranked' | 'unranked';
   archiveVisibility?: ArchiveVisibility;
   applicationStatusFilter?: ApplicationStatusFilter;
+  postingTypeFilter?: PostingTypeFilter;
   /** Inclusive lower bound on `job_postings.discoveredAt` (Unix ms). */
   discoveredAfter?: number;
   scrapeRunId?: Id<'scrape_runs'>;
@@ -89,6 +98,10 @@ function normalizeApplicationStatusFilter(
   return value ?? 'any';
 }
 
+function normalizePostingTypeFilter(value: PostingTypeFilter | undefined): PostingTypeFilter {
+  return value ?? 'any';
+}
+
 function postingMatchesApplicationStatusFilter(
   posting: Doc<'job_postings'>,
   filter: ApplicationStatusFilter
@@ -100,6 +113,29 @@ function postingMatchesApplicationStatusFilter(
     return posting.applicationStatus === undefined;
   }
   return posting.applicationStatus === filter;
+}
+
+function postingMatchesPostingTypeFilter(
+  posting: Doc<'job_postings'>,
+  filter: PostingTypeFilter
+): boolean {
+  if (filter === 'any') {
+    return true;
+  }
+  if (filter === 'unset') {
+    return posting.postingType === undefined;
+  }
+  return posting.postingType === filter;
+}
+
+function postingTypeSortRank(type: PostingType | undefined, ascending: boolean): number {
+  if (type === 'developer') {
+    return ascending ? 0 : 1;
+  }
+  if (type === 'support') {
+    return ascending ? 1 : 0;
+  }
+  return 2;
 }
 
 function postingMatchesTextQuery(posting: Doc<'job_postings'>, normalizedQuery: string): boolean {
@@ -169,6 +205,10 @@ function postingMatchesListFilters(posting: Doc<'job_postings'>, args: ListFilte
   if (!postingMatchesApplicationStatusFilter(posting, statusFilter)) {
     return false;
   }
+  const typeFilter = normalizePostingTypeFilter(args.postingTypeFilter);
+  if (!postingMatchesPostingTypeFilter(posting, typeFilter)) {
+    return false;
+  }
   if (!postingMatchesCompanyFilter(posting, args.company)) {
     return false;
   }
@@ -183,6 +223,14 @@ function comparePostingsForSort(
   b: Doc<'job_postings'>,
   sortBy: ListSort
 ): number {
+  if (sortBy === 'typeAsc' || sortBy === 'typeDesc') {
+    const ascending = sortBy === 'typeAsc';
+    const byType = postingTypeSortRank(a.postingType, ascending) - postingTypeSortRank(b.postingType, ascending);
+    if (byType !== 0) {
+      return byType;
+    }
+    return b.discoveredAt - a.discoveredAt;
+  }
   if (sortBy === 'archivedAtDesc') {
     return (b.archivedAt ?? -1) - (a.archivedAt ?? -1);
   }
@@ -252,6 +300,19 @@ function applyApplicationStatusFilter<T extends { filter: (fn: (q: FilterApi) =>
   return baseQuery.filter((q) => q.eq(q.field('applicationStatus'), filter));
 }
 
+function applyPostingTypeFilter<T extends { filter: (fn: (q: FilterApi) => FilterApi) => T }>(
+  baseQuery: T,
+  filter: PostingTypeFilter
+): T {
+  if (filter === 'any') {
+    return baseQuery;
+  }
+  if (filter === 'unset') {
+    return baseQuery.filter((q) => q.eq(q.field('postingType'), undefined));
+  }
+  return baseQuery.filter((q) => q.eq(q.field('postingType'), filter));
+}
+
 function applyArchiveVisibilityFilter<T extends { filter: (fn: (q: FilterApi) => FilterApi) => T }>(
   baseQuery: T,
   visibility: ArchiveVisibility
@@ -319,6 +380,7 @@ function buildIndexedFilteredQuery(ctx: QueryCtx, args: ListFilterArgs) {
   const sortBy = args.sort ?? 'discoveredAtDesc';
   const visibility = normalizeArchiveVisibility(args.archiveVisibility);
   const statusFilter = normalizeApplicationStatusFilter(args.applicationStatusFilter);
+  const typeFilter = normalizePostingTypeFilter(args.postingTypeFilter);
   const company = args.company;
   const source = args.source;
 
@@ -372,6 +434,9 @@ function buildIndexedFilteredQuery(ctx: QueryCtx, args: ListFilterArgs) {
   } else if (sortBy === 'postedAtDesc') {
     baseQuery = ctx.db.query('job_postings').withIndex('by_posted_at').order('desc');
     baseQuery = applyArchiveVisibilityFilter(baseQuery, visibility);
+  } else if (sortBy === 'typeAsc' || sortBy === 'typeDesc') {
+    baseQuery = ctx.db.query('job_postings').withIndex('by_discovered_at').order('desc');
+    baseQuery = applyArchiveVisibilityFilter(baseQuery, visibility);
   } else if (source) {
     baseQuery = ctx.db
       .query('job_postings')
@@ -386,6 +451,7 @@ function buildIndexedFilteredQuery(ctx: QueryCtx, args: ListFilterArgs) {
 
   let filtered = applyDenormFilters(baseQuery, args);
   filtered = applyApplicationStatusFilter(filtered, statusFilter);
+  filtered = applyPostingTypeFilter(filtered, typeFilter);
   filtered = applyDiscoveredAfterFilter(filtered, args.discoveredAfter);
   if (source && !sourceInIndex) {
     filtered = applySourceFilter(filtered, source);
@@ -461,6 +527,30 @@ async function listPageForScrapeRun(ctx: QueryCtx, args: ListPageArgs & { scrape
 }
 
 /**
+ * Filter path that sorts in memory (type sort has no dedicated index order).
+ */
+async function listPageWithMemorySort(ctx: QueryCtx, args: ListPageArgs) {
+  const numItems = capListPageNumItems(args.paginationOpts.numItems);
+  const offset = decodeSearchListCursor(args.paginationOpts.cursor);
+  const sortBy = args.sort ?? 'discoveredAtDesc';
+
+  const filtered = buildIndexedFilteredQuery(ctx, args);
+  const matched = await filtered.collect();
+  matched.sort((a, b) => comparePostingsForSort(a, b, sortBy));
+
+  const pagePostings = matched.slice(offset, offset + numItems);
+  const page = await attachRankingPreviews(ctx, pagePostings);
+  const nextOffset = offset + pagePostings.length;
+  const isDone = nextOffset >= matched.length;
+
+  return {
+    page,
+    isDone,
+    continueCursor: isDone ? '' : encodeSearchListCursor(nextOffset),
+  };
+}
+
+/**
  * Text search path: scan matching postings, sort in memory, return a manual page slice.
  */
 async function listPageWithTextSearch(ctx: QueryCtx, args: ListPageArgs) {
@@ -510,6 +600,7 @@ const listFilterArgsValidator = {
   rankStatus: v.optional(v.union(v.literal('ranked'), v.literal('unranked'))),
   archiveVisibility: v.optional(archiveVisibilityValidator),
   applicationStatusFilter: v.optional(applicationStatusFilterValidator),
+  postingTypeFilter: v.optional(postingTypeFilterValidator),
   discoveredAfter: v.optional(v.number()),
   scrapeRunId: v.optional(v.id('scrape_runs')),
 };
@@ -523,6 +614,7 @@ function normalizeListFilterArgs(args: {
   rankStatus?: 'ranked' | 'unranked';
   archiveVisibility?: ArchiveVisibility;
   applicationStatusFilter?: ApplicationStatusFilter;
+  postingTypeFilter?: PostingTypeFilter;
   discoveredAfter?: number;
   scrapeRunId?: Id<'scrape_runs'>;
 }): ListFilterArgs {
@@ -535,6 +627,7 @@ function normalizeListFilterArgs(args: {
     rankStatus: args.rankStatus,
     archiveVisibility: args.archiveVisibility,
     applicationStatusFilter: args.applicationStatusFilter,
+    postingTypeFilter: args.postingTypeFilter,
     discoveredAfter: args.discoveredAfter,
     scrapeRunId: args.scrapeRunId,
   };
@@ -571,6 +664,9 @@ export const listPage = query({
 
     if (filterArgs.query) {
       return await listPageWithTextSearch(ctx, { ...listArgs, query: filterArgs.query });
+    }
+    if (filterArgs.sort === 'typeAsc' || filterArgs.sort === 'typeDesc') {
+      return await listPageWithMemorySort(ctx, listArgs);
     }
     return await listPageIndexed(ctx, listArgs);
   },

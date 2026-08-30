@@ -3,6 +3,7 @@ import { internal } from './_generated/api.js';
 import { mutation, query } from './_generated/server.js';
 import { normalizeSourceCriteria, sourceDefinitions, sourceKeyValidator } from './sourceContract.js';
 import { ensureEvaluatorIsActive } from './runConfig.js';
+import { postingTypeValidator } from './postingTypeValidators.js';
 
 import type { Id } from './_generated/dataModel.js';
 
@@ -29,6 +30,7 @@ export const create = mutation({
     sourceCriteria: v.optional(v.record(v.string(), v.union(v.string(), v.null()))),
     evaluatorId: v.optional(v.id('job_evaluators')),
     enableRanking: v.boolean(),
+    postingType: postingTypeValidator,
   },
   handler: async (ctx, args) => {
     if (!sourceDefinitions[args.source as keyof typeof sourceDefinitions]) {
@@ -43,6 +45,7 @@ export const create = mutation({
       sourceCriteria: Object.keys(normalized).length > 0 ? normalized : undefined,
       evaluatorId: args.evaluatorId,
       enableRanking: args.enableRanking,
+      postingType: args.postingType,
       createdAt: now,
       updatedAt: now,
     });
@@ -57,6 +60,7 @@ export const update = mutation({
     sourceCriteria: v.optional(v.record(v.string(), v.union(v.string(), v.null()))),
     evaluatorId: v.optional(v.union(v.id('job_evaluators'), v.null())),
     enableRanking: v.boolean(),
+    postingType: postingTypeValidator,
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.id);
@@ -75,6 +79,7 @@ export const update = mutation({
       sourceCriteria: Object.keys(normalized).length > 0 ? normalized : undefined,
       evaluatorId,
       enableRanking: args.enableRanking,
+      postingType: args.postingType,
       updatedAt: Date.now(),
     });
     return args.id;
@@ -119,6 +124,7 @@ export const runNow = mutation({
         sourceCriteria: preset.sourceCriteria,
         evaluatorId: preset.evaluatorId,
         enableRanking: preset.enableRanking,
+        postingType: preset.postingType ?? 'developer',
       }
     );
     const now = Date.now();

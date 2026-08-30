@@ -12,17 +12,21 @@ import { ArchiveLabelSplitButton } from './ArchiveLabelSplitButton';
 import {
   APPLICATION_STATUS_LABELS,
   APPLICATION_STATUS_VALUES,
+  POSTING_TYPE_LABELS,
+  POSTING_TYPE_VALUES,
   type ApplicationStatus,
+  type PostingType,
 } from '@job-bot/shared';
 import {
   discoveredAfterFromPreset,
   type DiscoveredAtPreset,
 } from '../lib/time.js';
 
-type PostingSort = 'discoveredAtDesc' | 'rankedAtDesc' | 'postedAtDesc' | 'scoreDesc' | 'archivedAtDesc';
+type PostingSort = 'discoveredAtDesc' | 'rankedAtDesc' | 'postedAtDesc' | 'scoreDesc' | 'archivedAtDesc' | 'typeAsc' | 'typeDesc';
 type PostingRankStatus = 'all' | 'ranked' | 'unranked';
 type PostingArchiveVisibility = 'active' | 'archived' | 'good' | 'bad';
 type PostingApplicationStatusFilter = 'any' | 'unset' | ApplicationStatus;
+type PostingTypeFilter = 'any' | 'unset' | PostingType;
 
 type LlmCatalogProvider = {
   key: string;
@@ -104,6 +108,7 @@ export function PostingViewer({
   const [applicationBusyPostingId, setApplicationBusyPostingId] = useState<string | null>(null);
   const [postingApplicationStatusFilter, setPostingApplicationStatusFilter] =
     useState<PostingApplicationStatusFilter>('any');
+  const [postingTypeFilter, setPostingTypeFilter] = useState<PostingTypeFilter>('any');
   const [postingDiscoveredPreset, setPostingDiscoveredPreset] =
     useState<DiscoveredAtPreset>('all');
   const [isClearing, setIsClearing] = useState(false);
@@ -129,6 +134,7 @@ export function PostingViewer({
       rankStatus: postingRankStatus === 'all' ? undefined : postingRankStatus,
       archiveVisibility: postingArchiveVisibility,
       applicationStatusFilter: postingApplicationStatusFilter,
+      postingTypeFilter,
       discoveredAfter: discoveredAfterFromPreset(postingDiscoveredPreset),
       pageSize: postingPageSize,
       scrapeRunId,
@@ -141,6 +147,7 @@ export function PostingViewer({
       postingRankStatus,
       postingArchiveVisibility,
       postingApplicationStatusFilter,
+      postingTypeFilter,
       postingDiscoveredPreset,
       postingPageSize,
       scrapeRunId,
@@ -798,6 +805,21 @@ export function PostingViewer({
               ))}
             </select>
             <select
+              className='filters__select filters__select--posting-type'
+              value={postingTypeFilter}
+              onChange={(event) =>
+                setPostingTypeFilter(event.target.value as PostingTypeFilter)
+              }
+            >
+              <option value='any'>All posting types</option>
+              <option value='unset'>No type</option>
+              {POSTING_TYPE_VALUES.map((type) => (
+                <option key={type} value={type}>
+                  {POSTING_TYPE_LABELS[type]}
+                </option>
+              ))}
+            </select>
+            <select
               className='filters__select filters__select--sort'
               value={postingSort}
               onChange={(event) => setPostingSort(event.target.value as PostingSort)}
@@ -806,6 +828,8 @@ export function PostingViewer({
               <option value='rankedAtDesc'>Ranked (newest)</option>
               <option value='discoveredAtDesc'>Discovered (newest)</option>
               <option value='postedAtDesc'>Posted (newest)</option>
+              <option value='typeAsc'>Type (developer first)</option>
+              <option value='typeDesc'>Type (support first)</option>
               {viewingArchived ? <option value='archivedAtDesc'>Archived (newest)</option> : null}
             </select>
             <input
