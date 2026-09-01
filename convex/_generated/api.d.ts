@@ -15,6 +15,7 @@ import type * as postingApplication from "../postingApplication.js";
 import type * as postingArchive from "../postingArchive.js";
 import type * as postingCoverLetters from "../postingCoverLetters.js";
 import type * as postingQuestions from "../postingQuestions.js";
+import type * as postingTypeValidators from "../postingTypeValidators.js";
 import type * as postings from "../postings.js";
 import type * as postingsListHelpers from "../postingsListHelpers.js";
 import type * as postingsListPage from "../postingsListPage.js";
@@ -50,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   postingArchive: typeof postingArchive;
   postingCoverLetters: typeof postingCoverLetters;
   postingQuestions: typeof postingQuestions;
+  postingTypeValidators: typeof postingTypeValidators;
   postings: typeof postings;
   postingsListHelpers: typeof postingsListHelpers;
   postingsListPage: typeof postingsListPage;

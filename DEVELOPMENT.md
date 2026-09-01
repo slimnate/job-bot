@@ -109,6 +109,7 @@ Regenerated from module exports (see [`convex/_generated/api.d.ts`](convex/_gene
 - `api.postings.listPage`, `listPageCount` — paginated UI list; optional `scrapeRunId` filter for run-scoped pages
 - `api.postings.listByScrapeRun` — legacy; UI uses `listPage` + `scrapeRunId` instead
 - `api.postings.getDescription`, `getDetail`, `getById`, `count`, `upsertBatch`, `deleteOne`, `clearAll`
+- `upsertBatch` accepts optional `postingType` per row (`developer` | `support`); when omitted, type is copied from the linked scrape run
 
 ### Archive
 

@@ -36,6 +36,8 @@ const postingInputValidator = v.object({
   discoveredAt: v.optional(v.number()),
   scrapeRunId: v.optional(v.id('scrape_runs')),
   rawPayload: v.optional(v.any()),
+  /** Optional per-row type; when omitted, upsertBatch copies from the scrape run. */
+  postingType: v.optional(postingTypeValidator),
 });
 
 function normalizePostingKey(source: string, externalId: string): { source: string; externalId: string } {
@@ -410,6 +412,10 @@ export const backfillPostingType = internalMutation({
   },
 });
 
+/**
+ * Inserts or updates postings by `(source, externalId)`.
+ * `postingType` comes from each row when provided, otherwise from the linked scrape run.
+ */
 export const upsertBatch = mutation({
   args: {
     postings: v.array(postingInputValidator),
@@ -457,7 +463,7 @@ export const upsertBatch = mutation({
 
     const postingTypeByScrapeRun = new Map<string, 'developer' | 'support' | undefined>();
     for (const posting of mergedByKey.values()) {
-      if (!posting.scrapeRunId) {
+      if (posting.postingType !== undefined || !posting.scrapeRunId) {
         continue;
       }
       const runKey = posting.scrapeRunId;
@@ -470,9 +476,9 @@ export const upsertBatch = mutation({
     }
 
     for (const posting of mergedByKey.values()) {
-      const postingType = posting.scrapeRunId
-        ? postingTypeByScrapeRun.get(posting.scrapeRunId)
-        : undefined;
+      const postingType =
+        posting.postingType ??
+        (posting.scrapeRunId ? postingTypeByScrapeRun.get(posting.scrapeRunId) : undefined);
 
       const existing = await ctx.db
         .query('job_postings')
