@@ -100,7 +100,7 @@ Named profiles with optional **Resume (Markdown)** and **Evaluation prompt** for
 
 ### Postings (`/postings`)
 
-- Filter by source, rank status, archive visibility (**active** / **archived** / **good** / **bad**), application status (including **Want to apply** as bookmark/intent), min score, and text search; sort by score, dates, or archive time
+- Filter by source, rank status, archive visibility (**active** / **archived** / **good** / **bad**), application status (including **Want to apply** as bookmark/intent), posting type (**developer** / **support**), min score, and text search; sort by score, dates, type, or archive time
 - Paginated list (10 / 20 / 50 / 100 rows per page; default 20, saved in `localStorage`)
 - Per row: view, **Score**, application status dropdown, archive (good/bad), **Ask**, **Cover letter**, delete; bulk select and bulk actions
 - **Score:** OpenAI (Convex) or Cursor CLI (local worker + live log stream)
@@ -115,7 +115,7 @@ Same Postings UI scoped to jobs linked to that scrape run (from **Workers → Vi
 
 - **Scheduler** panel (live status from Convex; stale if no heartbeat for 90s)
 - **Quick runs:** one-click chips that queue a saved run config; create via **Add run → Save as quick run**
-- **Add run:** one-time (queued immediately, no saved schedule) or recurring (saved schedule + cron)
+- **Add run:** one-time (queued immediately, no saved schedule) or recurring (saved schedule + cron); choose **posting type** (developer or support) per run
 - Queue/history: status colors, **View Jobs**, logs, stop, delete
 - Legacy URLs `/history` redirect here
 

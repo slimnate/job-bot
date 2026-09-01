@@ -3,6 +3,7 @@ import { useMutation, useQuery } from 'convex/react';
 
 import { api } from '../../../../convex/_generated/api.js';
 import type { Doc, Id } from '../../../../convex/_generated/dataModel.js';
+import { POSTING_TYPE_LABELS, POSTING_TYPE_VALUES, type PostingType } from '@job-bot/shared';
 import { SourceCriteriaFields, type CriteriaFieldMeta } from './SourceCriteriaFields.js';
 
 type SourceRow = {
@@ -74,6 +75,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
   const [quickRunName, setQuickRunName] = useState('');
   const [source, setSource] = useState('linkedin');
   const [evaluatorId, setEvaluatorId] = useState('');
+  const [postingType, setPostingType] = useState<PostingType>('developer');
   const [sourcePresetId, setSourcePresetId] = useState('');
   const [sourceCriteria, setSourceCriteria] = useState<Record<string, string>>({});
   const [enableRanking, setEnableRanking] = useState(true);
@@ -131,6 +133,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
       setQuickRunName('');
       setSource(row.source);
       setEvaluatorId(row.evaluatorId ?? '');
+      setPostingType(row.postingType ?? 'developer');
       setSourcePresetId(row.sourcePresetId ?? '');
       setSourceCriteria(shapeCriteria(row.source, row.sourceCriteria));
       setEnableRanking(row.enableRanking);
@@ -152,6 +155,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
       setQuickRunName('');
       setSource(row.source);
       setEvaluatorId(row.evaluatorId ?? '');
+      setPostingType(row.postingType ?? 'developer');
       setSourcePresetId('');
       setSourceCriteria(shapeCriteria(row.source, row.sourceCriteria));
       setEnableRanking(row.enableRanking ?? true);
@@ -164,6 +168,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
       setQuickRunName(row.name);
       setSource(row.source);
       setEvaluatorId(row.evaluatorId ?? '');
+      setPostingType(row.postingType ?? 'developer');
       setSourcePresetId('');
       setSourceCriteria(shapeCriteria(row.source, row.sourceCriteria));
       setEnableRanking(row.enableRanking);
@@ -175,6 +180,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
     setQuickRunName('');
     setSource('linkedin');
     setEvaluatorId('');
+    setPostingType('developer');
     setSourcePresetId('');
     setSourceCriteria(shapeCriteria('linkedin', undefined));
     setEnableRanking(true);
@@ -224,6 +230,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
         sourceCriteria,
         evaluatorId: evaluatorId ? (evaluatorId as Id<'job_evaluators'>) : undefined,
         enableRanking,
+        postingType,
       });
       onSaved('Quick run saved.');
       onClose();
@@ -246,6 +253,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
           sourceCriteria,
           evaluatorId: evaluatorId ? (evaluatorId as Id<'job_evaluators'>) : null,
           enableRanking,
+          postingType,
         });
         onSaved('Quick run updated.');
       } else if (target?.type === 'run') {
@@ -255,6 +263,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
           evaluatorId: evaluatorId ? (evaluatorId as Id<'job_evaluators'>) : null,
           sourceCriteria,
           enableRanking,
+          postingType,
         });
         onSaved('Queue entry updated.');
       } else if (target?.type === 'schedule') {
@@ -265,6 +274,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
           sourceCriteria,
           evaluatorId: evaluatorId ? (evaluatorId as Id<'job_evaluators'>) : null,
           enableRanking,
+          postingType,
           schedule: buildScheduleInput(),
           isEnabled,
         });
@@ -276,6 +286,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
           sourceCriteria,
           evaluatorId: evaluatorId ? (evaluatorId as Id<'job_evaluators'>) : undefined,
           enableRanking,
+          postingType,
           schedule: { kind: 'once' },
         });
         onSaved('Run queued.');
@@ -286,6 +297,7 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
           sourceCriteria,
           evaluatorId: evaluatorId ? (evaluatorId as Id<'job_evaluators'>) : undefined,
           enableRanking,
+          postingType,
           schedule: buildScheduleInput(),
           isEnabled,
         });
@@ -407,6 +419,19 @@ export function WorkerRunDialog({ open, target, onClose, onSaved }: WorkerRunDia
             {activeEvaluators.map((row) => (
               <option key={row._id} value={row._id}>
                 {row.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Posting type
+          <select
+            value={postingType}
+            onChange={(event) => setPostingType(event.target.value as PostingType)}
+          >
+            {POSTING_TYPE_VALUES.map((value) => (
+              <option key={value} value={value}>
+                {POSTING_TYPE_LABELS[value]}
               </option>
             ))}
           </select>

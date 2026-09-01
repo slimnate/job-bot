@@ -51,11 +51,11 @@ Schema: [`convex/schema.ts`](convex/schema.ts). Key tables:
 | `job_evaluators` | Named profiles (`resumeMarkdown`, `rankingPrompt`, `isActive`, private `notes`) |
 | `job_sources` | Per-source enablement and optional `defaultEvaluatorId` |
 | `source_presets` | Reusable criteria per source |
-| `run_presets` | Saved one-time run configs (source + criteria + evaluator + ranking) for one-click queueing |
+| `run_presets` | Saved one-time run configs (source + criteria + evaluator + ranking + posting type) for one-click queueing |
 | `worker_schedules` | Recurring runs (daily or interval hours); UI label derived from source + criteria + cadence |
-| `scrape_runs` | Run lifecycle, `sourceCriteria`, optional `scheduleId`, ranking batch fields |
+| `scrape_runs` | Run lifecycle, `sourceCriteria`, optional `scheduleId`, `postingType`, ranking batch fields |
 | `scrape_run_postings` | Join run ↔ posting (source of truth for `/postings/:runId`) |
-| `job_postings` | Deduped by `source` + `externalId`; denormalized `latestScoreOverall` / `latestRankedAt`; optional archive and application-status fields |
+| `job_postings` | Deduped by `source` + `externalId`; denormalized `latestScoreOverall` / `latestRankedAt`; optional `postingType`, archive, and application-status fields |
 | `job_rankings` | Per-posting scores (`scoreOverall`, rubric fields; no `rank` column) |
 | `posting_questions` | Ask-panel Q&A history |
 | `posting_cover_letter_outlines` | Cover letter versions; optional `revisedFromId` |
@@ -109,6 +109,7 @@ Regenerated from module exports (see [`convex/_generated/api.d.ts`](convex/_gene
 - `api.postings.listPage`, `listPageCount` — paginated UI list; optional `scrapeRunId` filter for run-scoped pages
 - `api.postings.listByScrapeRun` — legacy; UI uses `listPage` + `scrapeRunId` instead
 - `api.postings.getDescription`, `getDetail`, `getById`, `count`, `upsertBatch`, `deleteOne`, `clearAll`
+- `upsertBatch` accepts optional `postingType` per row (`developer` | `support`); when omitted, type is copied from the linked scrape run
 
 ### Archive
 
@@ -280,6 +281,9 @@ npm run backfill:ranking-dimensions
 
 # Link existing postings to latest run in scrape_run_postings (history before table not recoverable)
 npx convex run internal.postings.backfillScrapeRunPostings
+
+# Stamp postingType on existing job_postings from linked scrape runs (optional defaultType)
+npm run backfill:posting-type
 
 # LLM catalog
 npm run populate:ranking-catalog

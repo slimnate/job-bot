@@ -11,6 +11,10 @@ import {
   deleteScrapeRunPostingsForPosting,
   linkPostingToScrapeRun,
 } from './scrapeRunPostingsHelpers.js';
+import { postingTypeValidator } from './postingTypeValidators.js';
+
+import type { Id } from './_generated/dataModel.js';
+import type { MutationCtx } from './_generated/server.js';
 
 export { listPage, listPageCount } from './postingsListPage.js';
 
@@ -32,6 +36,8 @@ const postingInputValidator = v.object({
   discoveredAt: v.optional(v.number()),
   scrapeRunId: v.optional(v.id('scrape_runs')),
   rawPayload: v.optional(v.any()),
+  /** Optional per-row type; when omitted, upsertBatch copies from the scrape run. */
+  postingType: v.optional(postingTypeValidator),
 });
 
 function normalizePostingKey(source: string, externalId: string): { source: string; externalId: string } {
@@ -43,6 +49,20 @@ function normalizePostingKey(source: string, externalId: string): { source: stri
 
 function dedupeKey(source: string, externalId: string): string {
   return `${source}\0${externalId}`;
+}
+
+/**
+ * Reads posting type from the scrape run that ingested this batch row.
+ */
+async function resolvePostingTypeFromRun(
+  ctx: MutationCtx,
+  scrapeRunId: Id<'scrape_runs'> | undefined
+): Promise<'developer' | 'support' | undefined> {
+  if (!scrapeRunId) {
+    return undefined;
+  }
+  const run = await ctx.db.get(scrapeRunId);
+  return run?.postingType;
 }
 
 export const list = query({
@@ -318,6 +338,84 @@ export const backfillLatestRankingDenorm = internalMutation({
   },
 });
 
+/**
+ * Backfills `job_postings.postingType` from linked scrape runs (and schedule fallback).
+ * Run once after deploy: `npx convex run internal.postings.backfillPostingType`
+ */
+export const backfillPostingType = internalMutation({
+  args: {
+    cursor: v.optional(v.string()),
+    batchSize: v.optional(v.number()),
+    defaultType: v.optional(postingTypeValidator),
+  },
+  handler: async (ctx, args) => {
+    const batchSize =
+      args.batchSize && args.batchSize > 0 ? Math.min(Math.floor(args.batchSize), 200) : 100;
+    const result = await ctx.db.query('job_postings').paginate({
+      numItems: batchSize,
+      cursor: args.cursor ?? null,
+    });
+
+    let patched = 0;
+    for (const posting of result.page) {
+      if (posting.postingType !== undefined) {
+        continue;
+      }
+
+      const links = await ctx.db
+        .query('scrape_run_postings')
+        .withIndex('by_posting_id', (q) => q.eq('postingId', posting._id))
+        .collect();
+      links.sort((a, b) => b.discoveredAt - a.discoveredAt);
+
+      let resolved: 'developer' | 'support' | undefined;
+      for (const link of links) {
+        const run = await ctx.db.get(link.scrapeRunId);
+        if (run?.postingType) {
+          resolved = run.postingType;
+          break;
+        }
+        if (!resolved && run?.scheduleId) {
+          const schedule = await ctx.db.get(run.scheduleId);
+          if (schedule?.postingType) {
+            resolved = schedule.postingType;
+            break;
+          }
+        }
+      }
+
+      if (!resolved && posting.scrapeRunId) {
+        resolved = await resolvePostingTypeFromRun(ctx, posting.scrapeRunId);
+      }
+
+      if (!resolved) {
+        resolved = args.defaultType;
+      }
+
+      if (resolved === undefined) {
+        continue;
+      }
+
+      await ctx.db.patch(posting._id, { postingType: resolved, updatedAt: Date.now() });
+      patched += 1;
+    }
+
+    if (!result.isDone) {
+      await ctx.scheduler.runAfter(0, internal.postings.backfillPostingType, {
+        cursor: result.continueCursor,
+        batchSize,
+        defaultType: args.defaultType,
+      });
+    }
+
+    return { scanned: result.page.length, patched, hasMore: !result.isDone };
+  },
+});
+
+/**
+ * Inserts or updates postings by `(source, externalId)`.
+ * `postingType` comes from each row when provided, otherwise from the linked scrape run.
+ */
 export const upsertBatch = mutation({
   args: {
     postings: v.array(postingInputValidator),
@@ -363,7 +461,25 @@ export const upsertBatch = mutation({
 
     const batchDeduped = args.postings.length - mergedByKey.size - skippedInvalid;
 
+    const postingTypeByScrapeRun = new Map<string, 'developer' | 'support' | undefined>();
     for (const posting of mergedByKey.values()) {
+      if (posting.postingType !== undefined || !posting.scrapeRunId) {
+        continue;
+      }
+      const runKey = posting.scrapeRunId;
+      if (!postingTypeByScrapeRun.has(runKey)) {
+        postingTypeByScrapeRun.set(
+          runKey,
+          await resolvePostingTypeFromRun(ctx, posting.scrapeRunId)
+        );
+      }
+    }
+
+    for (const posting of mergedByKey.values()) {
+      const postingType =
+        posting.postingType ??
+        (posting.scrapeRunId ? postingTypeByScrapeRun.get(posting.scrapeRunId) : undefined);
+
       const existing = await ctx.db
         .query('job_postings')
         .withIndex('by_source_external_id', (q) =>
@@ -383,6 +499,7 @@ export const upsertBatch = mutation({
           discoveredAt: posting.discoveredAt ?? existing.discoveredAt,
           scrapeRunId: posting.scrapeRunId,
           rawPayload: posting.rawPayload,
+          ...(postingType !== undefined ? { postingType } : {}),
           updatedAt: now,
         });
         await linkPostingToScrapeRun(
@@ -408,6 +525,7 @@ export const upsertBatch = mutation({
         discoveredAt: posting.discoveredAt ?? now,
         scrapeRunId: posting.scrapeRunId,
         rawPayload: posting.rawPayload,
+        postingType,
         createdAt: now,
         updatedAt: now,
       });

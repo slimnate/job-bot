@@ -1,6 +1,7 @@
 import type { Doc, Id } from './_generated/dataModel.js';
 import type { MutationCtx, QueryCtx } from './_generated/server.js';
 import { dimensionScoresPartialValidator } from './rankingValidators.js';
+import { postingTypeValidator } from './postingTypeValidators.js';
 import { v } from 'convex/values';
 
 /** Matches web `DESCRIPTION_PREVIEW_MAX_CHARS`. */
@@ -40,6 +41,7 @@ export const postingListRowValidator = v.object({
     )
   ),
   applicationStatusUpdatedAt: v.optional(v.number()),
+  postingType: v.optional(postingTypeValidator),
   latestRanking: v.union(v.null(), postingListRankingPreviewValidator),
 });
 
@@ -64,6 +66,7 @@ export type PostingListRow = {
     | 'rejected'
     | 'wont_apply';
   applicationStatusUpdatedAt?: number;
+  postingType?: 'developer' | 'support';
   latestRanking: {
     scoreOverall: number;
     rankedAt: number;
@@ -127,6 +130,7 @@ export function toPostingListRow(
     archiveLabel: posting.archiveLabel,
     applicationStatus: posting.applicationStatus,
     applicationStatusUpdatedAt: posting.applicationStatusUpdatedAt,
+    postingType: posting.postingType,
     latestRanking: latestRanking
       ? {
           scoreOverall: latestRanking.scoreOverall,

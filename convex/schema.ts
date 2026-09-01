@@ -1,8 +1,9 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 import { dimensionScoresPartialValidator } from './rankingValidators.js';
+import { postingTypeValidator } from './postingTypeValidators.js';
 
-export const schemaVersion = 'run_presets_quick_run';
+export const schemaVersion = 'posting_type_v1';
 
 export default defineSchema({
   job_evaluators: defineTable({
@@ -41,6 +42,8 @@ export default defineSchema({
      * Example for LinkedIn: { search?, location? } — combined in the UI keyword box as "search in location".
      */
     sourceCriteria: v.optional(v.record(v.string(), v.string())),
+    /** Job category stamped onto postings discovered during this run. */
+    postingType: v.optional(postingTypeValidator),
     linkedinSearchStrategy: v.optional(
       v.union(
         v.literal('ui'),
@@ -122,6 +125,8 @@ export default defineSchema({
     ),
     /** Set whenever `applicationStatus` is assigned or cleared. */
     applicationStatusUpdatedAt: v.optional(v.number()),
+    /** Developer vs support (or future types); stamped from the discovering scrape run. */
+    postingType: v.optional(postingTypeValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -253,6 +258,8 @@ export default defineSchema({
     sourceCriteria: v.optional(v.record(v.string(), v.string())),
     evaluatorId: v.optional(v.id('job_evaluators')),
     enableRanking: v.boolean(),
+    /** Job category copied onto runs queued from this preset. */
+    postingType: v.optional(postingTypeValidator),
     lastRunAt: v.optional(v.number()),
     lastRunId: v.optional(v.id('scrape_runs')),
     createdAt: v.number(),
@@ -276,6 +283,8 @@ export default defineSchema({
     evaluatorId: v.optional(v.id('job_evaluators')),
     /** Per-schedule ranking toggle; copied onto each queued run. */
     enableRanking: v.boolean(),
+    /** Job category copied onto runs enqueued from this schedule. */
+    postingType: v.optional(postingTypeValidator),
     schedule: v.union(
       v.object({
         kind: v.literal('daily'),
